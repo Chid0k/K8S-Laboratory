@@ -1,0 +1,88 @@
+# Bài 11 — MetalLB (Service LoadBalancer)
+
+## Mục tiêu
+
+- Hiểu vì sao cụm tự quản (kind) cần MetalLB để Service `type: LoadBalancer` có IP.
+- Cấu hình IPAddressPool và L2Advertisement; kiểm tra VIP hoạt động.
+
+## Nội dung chính
+
+- Trong cloud, `Service type: LoadBalancer` sẽ xin cloud một IP/NLB. kind không có cloud nên EXTERNAL-IP luôn `<pending>` nếu không có thêm thành phần.
+- **MetalLB** (Helm chart 0.16.2, namespace `metallb-system`) cài:
+  - `metallb-controller`: cấp IP cho Service LoadBalancer.
+  - `metallb-speaker` (DaemonSet): quảng bá IP theo L2 (trả lời ARP) từ các node.
+  - `metallb-frr-k8s`: thành phần FRR đi kèm của chart (không dùng cho L2 trong lab).
+- Cấu hình pool ở `manifests/helm/metallb-ip-pool.yaml`:
+  ```yaml
+  apiVersion: metallb.io/v1beta1
+  kind: IPAddressPool
+  metadata:
+    name: lab-pool
+    namespace: metallb-system
+  spec:
+    addresses:
+      - 172.19.255.200-172.19.255.250
+    autoAssign: true
+  ---
+  apiVersion: metallb.io/v1beta1
+  kind: L2Advertisement
+  metadata:
+    name: lab-l2
+    namespace: metallb-system
+  spec:
+    ipAddressPools:
+      - lab-pool
+  ```
+- Dải IP này phải nằm trong subnet của Docker network `kind` (`172.19.0.0/16` trên máy này). Kiểm tra:
+  ```powershell
+  docker network inspect kind --format "{{json .IPAM.Config}}"
+  ```
+- Service `web-lb` (`manifests/20-service-web-lb.yaml`) kiểu LoadBalancer đã nhận `EXTERNAL-IP: 172.19.255.200`; MetalLB bầu một node quảng bá bằng L2 ARP.
+
+## Luyện tập
+
+```powershell
+. .\scripts\env.ps1
+
+# 1. Xem thành phần MetalLB và pool
+kubectl -n metallb-system get pods -o wide
+kubectl -n metallb-system get ipaddresspool,l2advertisement
+kubectl get svc -n demo web-lb
+
+# 2. Xem event cấp IP / quảng bá
+kubectl -n demo describe svc web-lb | Select-String "IPAllocated|nodeAssigned"
+
+# 3. Test VIP từ trong cụm (pod ingress-nginx không bị NetworkPolicy chặn)
+kubectl -n ingress-nginx exec deploy/ingress-nginx-controller -- sh -c 'wget -q -T 4 -O - http://172.19.255.200/ | grep -c Kubernetes'
+
+# 4. Test VIP từ node (cùng mạng Docker với MetalLB)
+docker exec k8s-lab-worker curl -s -m 4 -o /dev/null -w "vip_http=%{http_code}`n" -H "Host: web.local" http://172.19.255.200/
+```
+
+## Xác minh
+
+Kết quả mong đợi:
+
+- `metallb-controller` 1/1 Running; `metallb-speaker-*` 3 pod 1/1 Running (mỗi node 1 pod); `metallb-frr-k8s-*` 3 pod Running.
+- `IPAddressPool lab-pool` có địa chỉ `172.19.255.200-172.19.255.250`; `L2Advertisement lab-l2` trỏ tới `lab-pool`.
+- `kubectl -n demo get svc web-lb`: `TYPE=LoadBalancer`, `EXTERNAL-IP=172.19.255.200`, `PORT(S)=80:32255/TCP` (NodePort tự sinh có thể khác).
+- Event có dạng:
+  ```text
+  Normal  IPAllocated    Assigned IP ["172.19.255.200"]
+  Normal  nodeAssigned   announcing from node "k8s-lab-worker2" with protocol "layer2"
+  ```
+- Test VIP trả về `1` (grep đếm dòng chứa `Kubernetes`) và HTTP 200 từ node.
+
+## Luyện tập thêm và đáp án
+
+Tạo thêm Service LoadBalancer thứ hai cho `deploy/web`, kiểm tra IP được cấp tiếp theo rồi xóa.
+
+```powershell
+kubectl -n demo expose deploy web --name=web-lb2 --type=LoadBalancer --port=80 --target-port=80
+kubectl -n demo get svc web-lb web-lb2
+# Kết quả mong đợi: web-lb2 nhận EXTERNAL-IP 172.19.255.201
+kubectl -n demo delete svc web-lb2
+```
+
+- Nếu EXTERNAL-IP cứ `<pending>`: kiểm tra pool có nằm trong subnet `kind` không, IP đã bị dùng chưa, và xem log `kubectl -n metallb-system logs ds/metallb-speaker`.
+- Đáp án chính thức: `manifests/20-service-web-lb.yaml`, `manifests/helm/metallb-ip-pool.yaml`, cài đặt bằng `scripts/04-install-addons.ps1`.

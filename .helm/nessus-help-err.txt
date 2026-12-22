@@ -1,0 +1,68 @@
+[Mon Dec 21 17:15:07 2026 +0700][26904.1][severity=INFO] : Rotated file error - could not open C:\\ProgramData\\Tenable\\Nessus\\nessus\\logs\\nessuscli.log : Access is denied. 
+[Mon Dec 21 17:15:07 2026 +0700][26904.1][severity=INFO] : Rotated file error - could not open C:\\ProgramData\\Tenable\\Nessus\\nessus\\logs\\nessuscli.log : Access is denied. 
+[Mon Dec 21 17:15:08 2026 +0700][26904.1][severity=INFO] : Could not open C:\\ProgramData\\Tenable\\Nessus\\nessus\\master.key - Access is denied. 
+[Mon Dec 21 17:15:10 2026 +0700][26904.1][sched=0][plugin=tool_dispatch.ntool][pid=6][func=db_open3][instr=0x2391][path=C:\ProgramData\Tenable\Nessus\conf\nessusd.db][error=unable to open database file][severity=ERROR] : db_open: Error opening DB
+  call stack:
+  -----------
+    [0:02391]DB._open+19 call, addr(0xf000020d), -, # db_open3() [C func]
+    [0:023ab]DB.open+7 call, addr(0x800011), -, # DB._open()
+    [0:02422]DB.DB+36 call, addr(0x800012), -, # DB.open()
+    [0:145bb]???+5 call, addr(0xf0000159), -, # new() [C func]
+    [0:14d56]???+28 call, addr(0x145b6), -, # ???()
+    [0:0999b]Preference.open+32 call, addr(0x14d3a), -, # ???()
+    [0:09a06]Preference.load_preferences+3 call, addr(0x800005), -, # Preference.open()
+    [0:09bbc]Preference.init+3 call, addr(0x80000a), -, # Preference.load_preferences()
+    [0:0b9b7]Tools.Tools+72 refcall, v#207, string#858, # from: v#207
+    [0:1d67e]main+3225 call, addr(0xf0000159), -, # new() [C func]
+[Mon Dec 21 17:15:12 2026 +0700][26904.1][sched=0][plugin=tool_dispatch.ntool][pid=6][func=db_open3][instr=0x2391][path=C:\ProgramData\Tenable\Nessus\conf\nessusd.db][error=unable to open database file][severity=ERROR] : db_open: Error opening DB
+  call stack:
+  -----------
+    [0:02391]DB._open+19 call, addr(0xf000020d), -, # db_open3() [C func]
+    [0:023ab]DB.open+7 call, addr(0x800011), -, # DB._open()
+    [0:02422]DB.DB+36 call, addr(0x800012), -, # DB.open()
+    [0:145bb]???+5 call, addr(0xf0000159), -, # new() [C func]
+    [0:14d56]???+28 call, addr(0x145b6), -, # ???()
+    [0:0999b]Preference.open+32 call, addr(0x14d3a), -, # ???()
+    [0:09a06]Preference.load_preferences+3 call, addr(0x800005), -, # Preference.open()
+    [0:09bbc]Preference.init+3 call, addr(0x80000a), -, # Preference.load_preferences()
+    [0:0b9b7]Tools.Tools+72 refcall, v#207, string#858, # from: v#207
+    [0:1d67e]main+3225 call, addr(0xf0000159), -, # new() [C func]
+[Mon Dec 21 17:15:15 2026 +0700][26904.1][sched=0][plugin=tool_dispatch.ntool][pid=6][func=db_open3][instr=0x2391][path=C:\ProgramData\Tenable\Nessus\conf\nessusd.db][error=unable to open database file][severity=ERROR] : db_open: Error opening DB
+  call stack:
+  -----------
+    [0:02391]DB._open+19 call, addr(0xf000020d), -, # db_open3() [C func]
+    [0:023ab]DB.open+7 call, addr(0x800011), -, # DB._open()
+    [0:02422]DB.DB+36 call, addr(0x800012), -, # DB.open()
+    [0:145bb]???+5 call, addr(0xf0000159), -, # new() [C func]
+    [0:14d56]???+28 call, addr(0x145b6), -, # ???()
+    [0:0999b]Preference.open+32 call, addr(0x14d3a), -, # ???()
+    [0:09a06]Preference.load_preferences+3 call, addr(0x800005), -, # Preference.open()
+    [0:09bbc]Preference.init+3 call, addr(0x80000a), -, # Preference.load_preferences()
+    [0:0b9b7]Tools.Tools+72 refcall, v#207, string#858, # from: v#207
+    [0:1d67e]main+3225 call, addr(0xf0000159), -, # new() [C func]
+[Mon Dec 21 17:15:17 2026 +0700][26904.1][sched=0][plugin=tool_dispatch.ntool][pid=6][func=db_open3][instr=0x2391][path=C:\ProgramData\Tenable\Nessus\conf\nessusd.db][error=unable to open database file][severity=ERROR] : db_open: Error opening DB
+  call stack:
+  -----------
+    [0:02391]DB._open+19 call, addr(0xf000020d), -, # db_open3() [C func]
+    [0:023ab]DB.open+7 call, addr(0x800011), -, # DB._open()
+    [0:02422]DB.DB+36 call, addr(0x800012), -, # DB.open()
+    [0:145bb]???+5 call, addr(0xf0000159), -, # new() [C func]
+    [0:14d56]???+28 call, addr(0x145b6), -, # ???()
+    [0:0999b]Preference.open+32 call, addr(0x14d3a), -, # ???()
+    [0:09a06]Preference.load_preferences+3 call, addr(0x800005), -, # Preference.open()
+    [0:09bbc]Preference.init+3 call, addr(0x80000a), -, # Preference.load_preferences()
+    [0:0b9b7]Tools.Tools+72 refcall, v#207, string#858, # from: v#207
+    [0:1d67e]main+3225 call, addr(0xf0000159), -, # new() [C func]
+[Mon Dec 21 17:15:20 2026 +0700][26904.1][sched=0][plugin=tool_dispatch.ntool][pid=6][func=db_open3][instr=0x2391][path=C:\ProgramData\Tenable\Nessus\conf\nessusd.db][error=unable to open database file][severity=ERROR] : db_open: Error opening DB
+  call stack:
+  -----------
+    [0:02391]DB._open+19 call, addr(0xf000020d), -, # db_open3() [C func]
+    [0:023ab]DB.open+7 call, addr(0x800011), -, # DB._open()
+    [0:02422]DB.DB+36 call, addr(0x800012), -, # DB.open()
+    [0:145bb]???+5 call, addr(0xf0000159), -, # new() [C func]
+    [0:14d56]???+28 call, addr(0x145b6), -, # ???()
+    [0:0999b]Preference.open+32 call, addr(0x14d3a), -, # ???()
+    [0:09a06]Preference.load_preferences+3 call, addr(0x800005), -, # Preference.open()
+    [0:09bbc]Preference.init+3 call, addr(0x80000a), -, # Preference.load_preferences()
+    [0:0b9b7]Tools.Tools+72 refcall, v#207, string#858, # from: v#207
+    [0:1d67e]main+3225 call, addr(0xf0000159), -, # new() [C func]

@@ -1,0 +1,96 @@
+# Bài 7 — Storage: StorageClass, PVC và dữ liệu bền vững
+
+## Mục tiêu
+
+- Hiểu StorageClass, PersistentVolume (PV), PersistentVolumeClaim (PVC).
+- Thấy dữ liệu của StatefulSet Redis còn nguyên sau khi pod bị xóa.
+
+## Nội dung chính
+
+- kind cài sẵn `StorageClass standard` (provisioner `rancher.io/local-path`, chế độ `WaitForFirstConsumer`, reclaim `Delete`). Đây là thành phần cấp phát volume động tương đương CSI/cloud disk ở hệ thống lớn.
+- StatefulSet `redis` (`manifests/08-statefulset-redis.yaml`) dùng `volumeClaimTemplates` tên `data`, nên tạo PVC `data-redis-0` (1Gi, RWO, class `standard`), mount vào `/data`.
+- Redis chạy với `--appendonly yes` để ghi dữ liệu xuống đĩa (AOF).
+- Vì volume local nằm trên một node, PV có ràng buộc node; khi pod `redis-0` được tạo lại, nó phải quay lại đúng node cũ để dùng dữ liệu.
+
+## Luyện tập
+
+```powershell
+. .\scripts\env.ps1
+
+# 1. Xem StorageClass, PVC, PV
+kubectl get sc
+kubectl -n demo get pvc
+kubectl get pv
+
+# 2. Ghi dữ liệu vào Redis
+kubectl -n demo exec redis-0 -- redis-cli SET lab:key "hello-persistent"
+kubectl -n demo exec redis-0 -- redis-cli GET lab:key
+
+# 3. Xóa pod redis-0 (StatefulSet sẽ tạo lại)
+kubectl -n demo delete pod redis-0
+kubectl -n demo wait --for=condition=Ready pod/redis-0 --timeout 120s
+
+# 4. Đọc lại dữ liệu sau khi pod được tạo lại
+kubectl -n demo exec redis-0 -- redis-cli GET lab:key
+kubectl -n demo get pod redis-0 -o wide
+```
+
+## Xác minh
+
+Kết quả mong đợi:
+
+- `kubectl get sc` có `standard (default)`, provisioner `rancher.io/local-path`, `WaitForFirstConsumer`.
+- PVC `data-redis-0` ở trạng thái `Bound`, dung lượng `1Gi`, access mode `RWO`.
+- Trước khi xóa pod: `GET lab:key` → `"hello-persistent"`.
+- Sau khi xóa pod: pod `redis-0` chạy lại (1/1 Running), `GET lab:key` vẫn → `"hello-persistent"`.
+- Pod `redis-0` sau khi tạo lại vẫn nằm trên cùng node với trước đó (do PV local ràng buộc node).
+
+## Luyện tập thêm và đáp án
+
+Tự tạo PVC `manual-pvc` (1Gi, class `standard`) và pod `pvc-test` mount PVC đó, ghi file vào volume rồi kiểm tra.
+
+**Đáp án:**
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: manual-pvc
+  namespace: demo
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: standard
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pvc-test
+  namespace: demo
+spec:
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["sh", "-c", "echo data-ok > /data/test.txt && sleep 3600"]
+      volumeMounts:
+        - name: data
+          mountPath: /data
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: manual-pvc
+```
+
+```powershell
+kubectl -n demo wait --for=condition=Ready pod/pvc-test --timeout 90s
+kubectl -n demo get pvc manual-pvc
+kubectl -n demo exec pvc-test -- cat /data/test.txt
+# Kết quả: data-ok; PVC manual-pvc chuyển Bound (WaitForFirstConsumer chỉ bind khi có pod dùng)
+kubectl -n demo delete pod pvc-test
+kubectl -n demo delete pvc manual-pvc
+```
+
+- Đáp án chính thức: `manifests/08-statefulset-redis.yaml`.
+- Lưu ý: với `WaitForFirstConsumer`, PVC mới tạo sẽ `Pending` cho tới khi có pod sử dụng — đó là hành vi đúng, không phải lỗi.
