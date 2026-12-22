@@ -22,6 +22,20 @@ Trong kind, control plane chạy như **static pod** trên node `k8s-lab-control
 
 Các node worker không chạy 4 static pod control plane, chỉ có kubelet + containerd + kube-proxy + Calico.
 
+## Lý thuyết và khái niệm
+
+- **Static pod:** pod do kubelet tự chạy từ file manifest trong `/etc/kubernetes/manifests/` trên node, không qua API server. Control plane trong kind chạy theo cách này, nên bạn thấy chúng trong `kubectl get pods -n kube-system` với hậu tố tên node. Xóa pod qua kubectl chỉ tạm thời, kubelet sẽ tạo lại.
+- **kube-apiserver:** REST API của cụm. Mọi thao tác đều đi qua đây. `/healthz` là đường dẫn kiểm tra sức khỏe.
+- **etcd:** lưu toàn bộ trạng thái cụm. Mất etcd là mất trạng thái cụm, nên production phải sao lưu.
+- **kube-scheduler:** chọn node cho pod chưa có node (`Pending`).
+- **kube-controller-manager:** chạy nhiều controller (ReplicaSet, Node, Job...). Ví dụ: ReplicaSet controller tạo lại pod khi thiếu.
+- **kubelet:** agent trên mỗi node. Nhận danh sách pod cần chạy, gọi containerd tạo container, báo trạng thái về API server.
+- **containerd:** container runtime. kubelet nói chuyện với nó qua giao diện CRI.
+- **crictl:** công cụ dòng lệnh để kiểm tra container ở tầng CRI (tương tự `docker` nhưng cho Kubernetes).
+- **kube-proxy:** chạy dạng DaemonSet, viết luật iptables để Service (ClusterIP, NodePort) chuyển traffic tới pod đúng.
+
+**Nhắc lại:** Node và Service từ Bài 0; kubeconfig và context từ Bài 1; kube-proxy là một trong các add-on đã nêu ở Bài 0.
+
 ## Luyện tập
 
 ```powershell
@@ -46,6 +60,19 @@ docker exec k8s-lab-control-plane sh -c 'cid=$(crictl ps -q --name etcd | head -
 # 6. Luyện tập thêm: so sánh worker (không có static pod control plane)
 docker exec k8s-lab-worker crictl ps
 ```
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `kubectl get pods -n kube-system -o wide` | Xem pod hệ thống kèm IP và node | `-n`: namespace; `-o wide`: thêm IP và node |
+| `docker exec k8s-lab-control-plane crictl ps --name "..."` | Chạy `crictl ps` bên trong container node để xem container control plane | `docker exec <container> <lệnh>`: chạy lệnh trong container; `--name`: lọc theo tên (hỗ trợ regex, `a\|b` là "a hoặc b") |
+| `docker exec ... sh -c "systemctl is-active kubelet containerd"` | Kiểm tra service systemd đang chạy | `sh -c "..."`: chạy chuỗi lệnh trong shell; `is-active`: in `active` hoặc `inactive` |
+| `kubectl get --raw='/healthz'` | Gọi trực tiếp đường dẫn API để kiểm tra sức khỏe | `--raw`: gửi đường dẫn HTTP thô, không qua resource; kết quả `ok` là khỏe |
+| `crictl ps -q --name etcd \| head -1` | Lấy ID container etcd | `-q`: chỉ in ID; `head -1`: lấy dòng đầu |
+| `crictl exec <id> etcdctl ...` | Chạy `etcdctl` bên trong container etcd | `exec <id>`: chạy lệnh trong container theo ID |
+| `etcdctl endpoint health` | Kiểm tra etcd có khỏe và ghi được không | `--endpoints`: địa chỉ etcd; `--cacert`, `--cert`, `--key`: chứng chỉ TLS để xác thực |
+| `docker exec k8s-lab-worker crictl ps` | Xem container trên worker để so sánh | Không tham số; worker không có 4 container control plane |
 
 ## Xác minh
 

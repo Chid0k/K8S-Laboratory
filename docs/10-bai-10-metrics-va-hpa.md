@@ -15,6 +15,18 @@
   - `behavior`: scaleUp ổn định 15s, thêm tối đa 2 pod/30s; scaleDown ổn định 60s, giảm 50%/30s (rút ngắn để lab dễ thấy).
 - **Loadgen** (`manifests/19-loadgen-web.yaml`): Deployment 4 pod busybox, mỗi pod chạy 10 lệnh `wget` song song liên tục vào `http://web.demo.svc.cluster.local/`; có thể bật/tắt độc lập.
 
+## Lý thuyết và khái niệm
+
+- **metrics-server:** thu thập CPU/RAM của pod và node từ kubelet, cung cấp qua API `metrics.k8s.io`. Đây là nguồn dữ liệu cho `kubectl top` và HPA.
+- **kubectl top:** xem mức sử dụng hiện tại của node và pod.
+- **HorizontalPodAutoscaler (HPA):** tự tăng/giảm số replica của Deployment theo metric.
+- **Công thức HPA:** `desiredReplicas = ceil(currentReplicas × currentMetric / targetMetric)`. Ví dụ: 2 pod, CPU trung bình 173% so với mục tiêu 50% thì số pod mong muốn là `ceil(2 × 173 / 50) = 7`, rồi bị giới hạn bởi `maxReplicas`.
+- **Phần trăm CPU:** tính theo `requests.cpu`, không theo giới hạn cứng. Vì vậy `requests` (Bài 6) là điều kiện bắt buộc để HPA hoạt động.
+- **behavior / stabilization window:** cấu hình tốc độ và độ trễ khi scale up/down, tránh dao động liên tục.
+- **Loadgen:** Deployment tạo tải giả để test autoscaling.
+
+**Nhắc lại:** `resources.requests.cpu: 30m` của Deployment `web` (Bài 6) là mốc tính phần trăm; `maxReplicas` có thể bị giới hạn bởi ResourceQuota (Bài 8) nếu namespace có quota.
+
 ## Luyện tập
 
 ```powershell
@@ -36,6 +48,21 @@ kubectl -n demo get hpa web -w
 kubectl -n demo delete deployment loadgen
 # Tiếp tục theo dõi tới khi replica trở lại 2
 ```
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `kubectl top nodes` | Xem CPU/RAM của node | Cần metrics-server đang chạy |
+| `kubectl -n demo top pods` | Xem CPU/RAM của pod trong `demo` | `-n demo`: namespace |
+| `kubectl -n demo get hpa web` | Xem trạng thái HPA | Cột TARGETS: `hiện tại/mục tiêu`; MINPODS, MAXPODS, REPLICAS |
+| `.\scripts\07-test-hpa.ps1` | Chạy kịch bản: bật tải, chờ scale up, tắt tải, chờ scale down | Không tham số; mất khoảng 3–5 phút |
+| `kubectl apply -f .\manifests\19-loadgen-web.yaml` | Bật tải | Tạo Deployment `loadgen` |
+| `kubectl -n demo get hpa web -w` | Theo dõi HPA theo thời gian thực | `-w` (`--watch`): in dòng mới khi có thay đổi; nhấn Ctrl+C để dừng |
+| `kubectl -n demo delete deployment loadgen` | Tắt tải | Không tham số |
+| `kubectl -n demo patch hpa web --type=merge -p '{...}'` | Sửa một phần của HPA | `--type=merge`: gộp trường; `-p`: nội dung JSON patch |
+
+**Ghi nhớ:** `TARGETS <unknown>` thường chỉ là chưa đủ dữ liệu, chờ 15–30 giây.
 
 ## Xác minh
 

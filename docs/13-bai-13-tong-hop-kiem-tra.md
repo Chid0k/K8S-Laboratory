@@ -29,6 +29,24 @@ Kiểm tra HPA (tuỳ chọn, mất khoảng 3–5 phút):
 # Kết quả: [hpa] PASS: scaled up to >=4 and scaled back to 2
 ```
 
+### Bảng khái niệm nhanh (ôn lại Bài 0–12)
+
+| Khái niệm | Ý nghĩa ngắn | Bài gốc |
+|---|---|---|
+| Cluster, Node, Control plane | Cụm, máy chạy pod, bộ não điều phối | 0, 2 |
+| Pod, Namespace, Label | Đơn vị chạy, nhóm logic, nhãn chọn đối tượng | 0, 6 |
+| kubeconfig, context | Thông tin kết nối và tài khoản dùng cho kubectl | 1 |
+| CNI (Calico), IPPool | Mạng cho pod, dải IP cấp cho pod | 3 |
+| Service, CoreDNS | Địa chỉ ổn định cho pod; DNS nội bộ | 4 |
+| Ingress, cert-manager, TLS | Định tuyến HTTP theo host; cấp chứng chỉ tự động | 5 |
+| Deployment, StatefulSet, DaemonSet, Job, CronJob | Các loại workload | 6 |
+| PV, PVC, StorageClass | Lưu trữ bền vững | 7 |
+| RBAC, Quota, LimitRange | Phân quyền và giới hạn tài nguyên | 8 |
+| NetworkPolicy | Quy định ai được nói chuyện với ai | 9 |
+| HPA, metrics-server | Tự co giãn số pod theo tải | 10 |
+| LoadBalancer, MetalLB | IP bên ngoài cho Service trong cụm tự quản | 11 |
+| Prometheus, ServiceMonitor, Grafana | Thu thập và hiển thị số liệu | 12 |
+
 ## 2. Luyện tập tổng hợp (câu hỏi + đáp án)
 
 Trả lời trước khi xem đáp án:
@@ -76,6 +94,21 @@ kubectl get pods -A --field-selector=status.phase!=Running,status.phase!=Succeed
 kubectl -n <namespace> describe pod <pod>
 kubectl -n <namespace> logs <pod> --tail=100
 ```
+
+Giải thích các lệnh chẩn đoán:
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `kubectl get events -A --sort-by=.lastTimestamp` | Xem sự kiện cụm theo thời gian | `-A`: mọi namespace; `--sort-by`: sắp xếp theo thời điểm |
+| `Select-Object -Last 30` | Chỉ giữ 30 dòng cuối (PowerShell) | `-Last`: số dòng |
+| `kubectl get pods -A --field-selector=status.phase!=Running,status.phase!=Succeeded` | Chỉ liệt kê pod không ở trạng thái bình thường | `--field-selector`: lọc theo trường của object; `!=`: khác |
+| `kubectl -n <ns> describe pod <pod>` | Xem chi tiết, gồm phần **Events** ở cuối | Phần Events cho biết nguyên nhân lỗi |
+| `kubectl -n <ns> logs <pod> --tail=100` | Xem 100 dòng log cuối | `--tail=N`: số dòng cuối; `-c <container>`: chọn container nếu pod có nhiều container |
+
+**Ghi nhớ:** Quy trình chẩn đoán chuẩn là `get` (xem trạng thái) → `describe` (xem Events) → `logs` (xem ứng dụng nói gì).
+
+## 3. Xử lý sự cố thường gặp
+
 
 ## 4. Dọn dẹp và tạo lại
 

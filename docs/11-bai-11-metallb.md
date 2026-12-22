@@ -39,6 +39,20 @@
   ```
 - Service `web-lb` (`manifests/20-service-web-lb.yaml`) kiểu LoadBalancer đã nhận `EXTERNAL-IP: 172.19.255.200`; MetalLB bầu một node quảng bá bằng L2 ARP.
 
+## Lý thuyết và khái niệm
+
+- **Service type LoadBalancer:** yêu cầu một IP bên ngoài. Trong cloud, nhà cung cấp cấp IP; trong kind, không có gì cấp nên EXTERNAL-IP là `<pending>`.
+- **MetalLB:** triển khai LoadBalancer cho cụm tự quản (bare metal, kind). Gồm:
+  - **controller:** cấp IP từ pool.
+  - **speaker:** quảng bá IP ra mạng.
+- **IPAddressPool:** dải IP MetalLB được phép cấp.
+- **L2Advertisement (Layer 2):** một node trả lời ARP cho IP VIP. Node đó nhận traffic rồi chuyển tới pod. Nếu node đó hỏng, MetalLB bầu node khác.
+- **ARP:** giao thức tìm địa chỉ MAC theo IP trong cùng mạng LAN.
+- **VIP (Virtual IP):** IP ảo, không gắn cố định với một máy.
+- **Điều kiện:** dải IP phải nằm trong subnet của mạng Docker `kind` (`172.19.0.0/16`), nếu không client sẽ không tới được.
+
+**Nhắc lại:** Các loại Service từ Bài 4 (LoadBalancer là loại thứ tư); mạng Docker từ Bài 1 là nền để MetalLB quảng bá IP.
+
 ## Luyện tập
 
 ```powershell
@@ -58,6 +72,19 @@ kubectl -n ingress-nginx exec deploy/ingress-nginx-controller -- sh -c 'wget -q 
 # 4. Test VIP từ node (cùng mạng Docker với MetalLB)
 docker exec k8s-lab-worker curl -s -m 4 -o /dev/null -w "vip_http=%{http_code}`n" -H "Host: web.local" http://172.19.255.200/
 ```
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `kubectl -n metallb-system get pods -o wide` | Xem pod MetalLB và node chạy speaker | `-o wide`: thêm node |
+| `kubectl -n metallb-system get ipaddresspool,l2advertisement` | Xem pool và cấu hình L2 | Liệt kê hai loại CRD cùng lúc |
+| `kubectl get svc -n demo web-lb` | Xem Service LoadBalancer và EXTERNAL-IP | Cột EXTERNAL-IP |
+| `kubectl -n demo describe svc web-lb \| Select-String "..."` | Xem event cấp IP và node quảng bá | `describe`: in chi tiết và event |
+| `kubectl -n ingress-nginx exec deploy/... -- sh -c 'wget ... \| grep -c Kubernetes'` | Test VIP từ trong cụm | `grep -c`: đếm dòng khớp |
+| `docker exec k8s-lab-worker curl -s -m 4 -o /dev/null -w "vip_http=%{http_code}`n" -H "Host: web.local" http://172.19.255.200/` | Test VIP từ node | `-s`: silent; `-m 4`: timeout 4 giây; `-o /dev/null`: bỏ nội dung; `-w "%{http_code}"`: in mã HTTP; `-H "Host: ..."`: gửi tiêu đề Host để Ingress chọn đúng site |
+| `docker network inspect kind --format "{{json .IPAM.Config}}"` | Xem subnet của mạng Docker `kind` | `--format`: trích trường bằng Go template; `{{json ...}}`: in dạng JSON |
+| `kubectl -n demo expose deploy web --name=web-lb2 --type=LoadBalancer --port=80 --target-port=80` | Tạo Service từ Deployment | `--name`; `--type`; `--port`: cổng Service; `--target-port`: cổng container |
 
 ## Xác minh
 

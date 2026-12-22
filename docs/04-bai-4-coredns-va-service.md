@@ -21,6 +21,19 @@
 
 - CoreDNS cũng là thành phần phải được phép trong NetworkPolicy (Bài 9): pod bị default-deny vẫn cần rule cho phép egress tới `kube-dns` cổng 53.
 
+## Lý thuyết và khái niệm
+
+- **Service:** địa chỉ ổn định cho một nhóm pod. Service chọn pod qua `selector` (label). Pod đến rồi đi thì IP thay đổi, Service thì không.
+- **EndpointSlice:** danh sách IP và cổng của các pod thực sự được Service chọn. Dùng `kubectl get endpointslice` để xem.
+- **ClusterIP:** Service chỉ truy cập được bên trong cụm. Đây là loại mặc định.
+- **NodePort:** mở một cổng (30000–32767) trên mọi node. Lab dùng `30080` để truy cập từ Windows.
+- **Headless (`clusterIP: None`):** không có IP ảo. DNS trả về trực tiếp IP của từng pod. StatefulSet dùng loại này để mỗi pod có tên DNS riêng (ví dụ `redis-0.redis`).
+- **LoadBalancer:** yêu cầu một IP bên ngoài từ nhà cung cấp hoặc từ MetalLB (Bài 11).
+- **CoreDNS:** DNS nội bộ của cụm, chạy ở `kube-system`. Service `kube-dns` có IP `10.96.0.10`, pod được cấu hình dùng IP này làm DNS.
+- **Tên DNS đầy đủ (FQDN):** `<service>.<namespace>.svc.cluster.local`. Có thể rút gọn thành `<service>` trong cùng namespace, hoặc `<service>.<namespace>` từ namespace khác.
+
+**Nhắc lại:** Calico (Bài 3) cung cấp mạng để DNS và Service hoạt động. kube-proxy (Bài 2) là thành phần ghi luật để Service chuyển traffic tới pod.
+
 ## Luyện tập
 
 ```powershell
@@ -42,6 +55,22 @@ $ip = Get-LabHostIp
 Write-Output "hostIp=$ip"
 curl.exe -s "http://${ip}:30080/" | Select-String "Kubernetes Lab"
 ```
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `kubectl -n kube-system get deploy,pods,svc -l k8s-app=kube-dns` | Xem Deployment, pod và Service của CoreDNS | `deploy,pods,svc`: nhiều loại cùng lúc; `-l`: lọc theo label |
+| `kubectl -n demo get svc` | Liệt kê Service trong `demo` | Loại, ClusterIP, NodePort, EXTERNAL-IP |
+| `kubectl -n demo get endpointslice -l kubernetes.io/service-name=redis` | Xem pod thực sự đứng sau Service `redis` | `-l kubernetes.io/service-name=<tên>`: EndpointSlice của Service đó |
+| `kubectl -n netpol-demo exec client-allowed -- nslookup <tên>` | Phân giải DNS từ trong pod | `nslookup`: hỏi DNS, in IP tương ứng với tên |
+| `Get-LabHostIp` | Hàm trong `env.ps1`, trả IPv4 của máy host | Dùng thay cho `127.0.0.1` vì `wslrelay.exe` giữ cổng localhost |
+| `curl.exe -s "http://${ip}:30080/"` | Gọi NodePort từ Windows | `-s`: silent, không in tiến trình; `${ip}`: IP host |
+| `\| Select-String "Kubernetes Lab"` | Lọc dòng có chuỗi cần tìm | Giữ dòng khớp |
+| `kubectl -n ingress-nginx exec deploy/... -- sh -c '...'` | Chạy lệnh trong pod ingress-nginx | `deploy/<tên>`: chọn pod qua Deployment; `sh -c`: chạy chuỗi shell |
+| `wget -q -T 3 -O - URL \| grep -c "..."` | Tải URL và đếm dòng khớp | `grep -c`: chỉ in số dòng khớp |
+| `@' ... '@ \| kubectl apply -f -` | Đưa YAML từ here-string vào `kubectl apply` | `-f -`: đọc manifest từ stdin |
+| `kubectl -n demo delete svc web-debug` | Xóa Service thử nghiệm | `delete svc <tên>`: xóa đúng một Service |
 
 ## Xác minh
 

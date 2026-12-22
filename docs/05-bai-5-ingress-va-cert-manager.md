@@ -53,6 +53,23 @@ spec:
 
 - Ingress `web` (`manifests/13-ingress-web.yaml`) có annotation `cert-manager.io/cluster-issuer: selfsigned-issuer` và `tls.secretName: web-tls`. cert-manager tự tạo `Certificate web-tls`, sinh cặp khóa và ghi vào Secret `web-tls` (loại `kubernetes.io/tls`).
 
+## Lý thuyết và khái niệm
+
+- **Ingress:** đối tượng định nghĩa quy tắc định tuyến HTTP/HTTPS theo **host** và **path** tới Service (lớp 7). Chỉ có tác dụng khi có Ingress Controller.
+- **Ingress Controller:** pod thực sự xử lý traffic. Lab dùng **ingress-nginx**.
+- **IngressClass:** nhãn chọn controller nào xử lý Ingress nào. Lab dùng `nginx`.
+- **TLS termination:** Ingress giải mã HTTPS tại controller, rồi chuyển HTTP thường tới Service bên trong.
+- **hostPort:** pod bind trực tiếp cổng 80/443 của node. Kết hợp với `extraPortMappings` (Bài 1) để truy cập từ Windows.
+- **Helm và values:** Helm là trình quản lý gói K8s. Một **chart** là gói YAML, **values** là file cấu hình tham số hóa chart. `release` là một lần cài chart.
+- **cert-manager:** controller tự cấp và gia hạn chứng chỉ TLS. Các khái niệm chính:
+  - **Issuer / ClusterIssuer:** nguồn cấp chứng chỉ. `ClusterIssuer` dùng được cho mọi namespace.
+  - **Certificate:** yêu cầu một chứng chỉ cụ thể.
+  - **Secret kiểu `kubernetes.io/tls`:** nơi lưu `tls.crt`, `tls.key`, `ca.crt`.
+- **selfSigned:** issuer tự ký, không có CA công khai. Phù hợp lab, trình duyệt sẽ cảnh báo.
+- **Annotation `cert-manager.io/cluster-issuer`:** cho cert-manager biết cần tạo Certificate cho Ingress này.
+
+**Nhắc lại:** Service `web` (ClusterIP, Bài 4) là backend của Ingress. Pod ingress-nginx chạy trên control-plane nhờ label `ingress-ready` (Bài 1).
+
 ## Luyện tập
 
 ```powershell
@@ -75,6 +92,19 @@ curl.exe -s -o NUL -w "http_status=%{http_code}`n" --resolve "web.local:80:$ip" 
 # 5. Truy cập Grafana qua Ingress (Ingress monitoring-grafana)
 .\scripts\lab-curl.ps1 -Url "https://grafana.local/api/health" -ResolveHost "grafana.local" -ResolvePort 443
 ```
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `kubectl -n ingress-nginx get pods,svc` | Xem controller và Service của nó | `pods,svc`: hai loại cùng lúc |
+| `kubectl -n demo get ingress,certificate,secret` | Xem Ingress, Certificate, Secret trong `demo` | Liệt kê ba loại tài nguyên liên quan đến TLS |
+| `kubectl -n demo get ingress web -o yaml` | Xem đầy đủ khai báo Ingress | `-o yaml`: in toàn bộ manifest hiện tại |
+| `.\scripts\lab-curl.ps1 -Url "..." -ResolveHost "web.local" -ResolvePort 443` | Gọi HTTPS, tự chọn IP host và thêm `--resolve` | `-Url`: địa chỉ; `-ResolveHost`: tên miền muốn ép; `-ResolvePort`: cổng |
+| `curl.exe -s -o NUL -w "http_status=%{http_code}`n" --resolve "web.local:80:$ip" URL` | Gọi HTTP và chỉ in mã trạng thái | `-o NUL`: bỏ nội dung; `-w "%{http_code}"`: in mã HTTP; `--resolve host:port:ip`: ép tên miền tới IP mà không sửa file hosts |
+| `Get-LabHostIp` | Lấy IPv4 của máy host | Không tham số |
+
+**Nhắc nhanh:** HTTP `308` nghĩa là chuyển hướng vĩnh viễn sang HTTPS. `--resolve` giúp test tên miền `web.local` mà không cần sửa file hosts của Windows.
 
 ## Xác minh
 

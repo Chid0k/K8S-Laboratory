@@ -48,6 +48,19 @@ Giải thích nhanh:
 
 Môi trường lab dùng `scripts/env.ps1` để đặt `HOME`, `PATH`, `KUBECONFIG`, `HELM_*` đều trong `D:\K8S-Lab`.
 
+## Lý thuyết và khái niệm
+
+- **kind (Kubernetes IN Docker):** công cụ tạo cụm K8s thử nghiệm, mỗi "node" là một container Docker. Phù hợp để học và test, không dùng cho production.
+- **Cấu hình cụm (kind config):** file YAML mô tả số node, vai trò (`control-plane` hay `worker`), mạng và cổng mở ra ngoài.
+- **disableDefaultCNI:** kind mặc định dùng mạng kindnet. Lab tắt nó để cài Calico (Bài 3). Vì vậy node ở trạng thái `NotReady` cho đến khi có CNI.
+- **podSubnet / serviceSubnet:** dải IP cho pod và Service. `podSubnet` phải khớp với IPPool của Calico.
+- **extraPortMappings:** ánh xạ cổng từ máy Windows vào container node (`hostPort` → `containerPort`).
+- **Label `ingress-ready=true`:** nhãn gắn cho node, để ingress-nginx (Bài 5) biết chạy ở đâu.
+- **Kubeconfig:** file YAML chứa thông tin kết nối (địa chỉ API server, chứng chỉ, tài khoản). Gồm ba phần: `cluster`, `user`, `context`.
+- **Context:** tổ hợp cluster + user + namespace mặc định. `kind-k8s-lab` là context của cụm này.
+
+**Nhắc lại từ Bài 0:** Cụm gồm control plane và worker; lệnh `kubectl` đi qua API server được cấu hình trong kubeconfig.
+
 ## Luyện tập
 
 ```powershell
@@ -69,6 +82,20 @@ Ghi chú khi tự làm lại:
 - Lần đầu kind sẽ kéo image `kindest/node:v1.37.0` (khoảng 1 GB).
 - Tạo xong, node sẽ `NotReady` cho tới khi cài Calico (Bài 3) — đây là bình thường.
 - Nếu cổng 80/443 bị chương trình khác chiếm, sửa `hostPort` trong `cluster/kind-config.yaml` và sửa `controller.hostPort.ports` trong `manifests/helm/ingress-nginx-values.yaml` cho khớp.
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `.\scripts\01-download-tools.ps1` | Tải kind, helm, kubectl (phiên bản cố định) vào `bin\` | Không có tham số |
+| `.\scripts\02-create-cluster.ps1` | Tạo cụm `k8s-lab` từ `cluster\kind-config.yaml`, ghi kubeconfig vào `.kube\config` | Bỏ qua nếu cụm đã có |
+| `.\scripts\02-create-cluster.ps1 -Recreate` | Xóa cụm cũ rồi tạo lại | `-Recreate`: xóa toàn bộ dữ liệu trong cụm |
+| `kind create cluster --name k8s-lab --config ... --kubeconfig ...` | Lệnh gốc mà script gọi | `--name`: tên cụm; `--config`: file cấu hình; `--kubeconfig`: nơi ghi kubeconfig |
+| `kind get clusters` | Liệt kê các cụm kind | Không tham số |
+| `kind get nodes --name k8s-lab` | Liệt kê node của cụm | `--name`: chọn cụm |
+| `kubectl config current-context` | In context đang dùng | Không tham số |
+| `kubectl get nodes -o wide` | Xem trạng thái và IP của node | `-o wide`: thêm IP, OS, kernel, runtime |
+| `docker ps --filter "name=k8s-lab"` | Liệt kê container đang chạy có tên chứa `k8s-lab` | `--filter`: lọc theo điều kiện (`name=`, `status=`...) |
 
 ## Xác minh
 

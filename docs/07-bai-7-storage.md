@@ -12,6 +12,23 @@
 - Redis chạy với `--appendonly yes` để ghi dữ liệu xuống đĩa (AOF).
 - Vì volume local nằm trên một node, PV có ràng buộc node; khi pod `redis-0` được tạo lại, nó phải quay lại đúng node cũ để dùng dữ liệu.
 
+## Lý thuyết và khái niệm
+
+- **Volume:** thư mục gắn vào pod. Dữ liệu trong container bình thường mất khi container bị xóa, volume thì không (tùy loại).
+- **PersistentVolume (PV):** tài nguyên lưu trữ thực tế trong cụm, do admin hoặc provisioner tạo.
+- **PersistentVolumeClaim (PVC):** yêu cầu lưu trữ của ứng dụng (dung lượng, access mode). K8s ghép PVC với PV phù hợp, gọi là **Bound**.
+- **StorageClass:** định nghĩa "loại" lưu trữ và cách tạo PV tự động (dynamic provisioning). Lab dùng `standard` do kind cài sẵn.
+- **Access mode:**
+  - `ReadWriteOnce` (RWO): một node đọc/ghi.
+  - `ReadWriteMany` (RWX): nhiều node đọc/ghi.
+  - `ReadOnlyMany` (ROX): nhiều node chỉ đọc.
+- **reclaimPolicy `Delete`:** khi xóa PVC, PV và dữ liệu cũng bị xóa.
+- **volumeBindingMode `WaitForFirstConsumer`:** PVC chỉ được gắn PV sau khi có pod dùng. PVC `Pending` trong trường hợp này là bình thường.
+- **local-path provisioner:** tạo PV là thư mục trên node. Vì vậy PV bị ràng buộc với một node cụ thể.
+- **volumeClaimTemplates:** cơ chế của StatefulSet để tự tạo PVC riêng cho mỗi pod (`data-redis-0`).
+
+**Nhắc lại:** StatefulSet và tên pod cố định từ Bài 6; StorageClass chỉ cho pod trên đúng node giữ PV, khác với Deployment không có trạng thái.
+
 ## Luyện tập
 
 ```powershell
@@ -34,6 +51,19 @@ kubectl -n demo wait --for=condition=Ready pod/redis-0 --timeout 120s
 kubectl -n demo exec redis-0 -- redis-cli GET lab:key
 kubectl -n demo get pod redis-0 -o wide
 ```
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `kubectl get sc` | Liệt kê StorageClass | `sc` là `storageclass`; `(default)` đánh dấu class mặc định |
+| `kubectl -n demo get pvc` | Liệt kê PVC trong `demo` | Cột STATUS: `Bound`, `Pending`... |
+| `kubectl get pv` | Liệt kê PersistentVolume (cấp cụm, không theo namespace) | Không tham số |
+| `kubectl -n demo exec redis-0 -- redis-cli SET lab:key "..."` | Ghi dữ liệu vào Redis | `redis-cli SET <key> <value>`: lệnh Redis |
+| `kubectl -n demo exec redis-0 -- redis-cli GET lab:key` | Đọc dữ liệu | `GET <key>` |
+| `kubectl -n demo delete pod redis-0` | Xóa pod; StatefulSet tạo lại pod mới cùng tên | Dữ liệu vẫn ở PVC |
+| `kubectl -n demo wait --for=condition=Ready pod/redis-0 --timeout 120s` | Chờ pod Ready | `--for=condition=Ready`; `--timeout` |
+| `kubectl -n demo get pod redis-0 -o wide` | Xem node đang chạy pod | `-o wide`: thêm cột NODE |
 
 ## Xác minh
 

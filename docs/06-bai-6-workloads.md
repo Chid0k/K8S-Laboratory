@@ -24,6 +24,26 @@
 
 Deployment `web` có `resources.requests.cpu: 30m` — đây là mốc để HPA tính % CPU ở Bài 10.
 
+## Lý thuyết và khái niệm
+
+- **Pod template:** phần `template` trong Deployment/StatefulSet/DaemonSet, mô tả pod sẽ được tạo.
+- **ReplicaSet:** đảm bảo đủ số pod. Deployment không tạo pod trực tiếp mà tạo ReplicaSet, rồi ReplicaSet tạo pod.
+- **Deployment:** workload cho ứng dụng không cần danh tính cố định. Hỗ trợ **rolling update** (thay dần pod cũ bằng pod mới) và **rollback** (quay lại revision trước). `maxUnavailable: 0` nghĩa là không giảm số pod sẵn sàng trong lúc cập nhật.
+- **StatefulSet:** workload cho ứng dụng có trạng thái. Pod có tên cố định (`redis-0`), volume riêng qua `volumeClaimTemplates`, và được tạo/xóa theo thứ tự.
+- **DaemonSet:** chạy đúng một pod trên mỗi node (hoặc mỗi node khớp điều kiện). Dùng cho agent như node-exporter, log collector.
+- **Job:** chạy một tác vụ đến khi hoàn thành. `backoffLimit` là số lần thử lại tối đa khi lỗi.
+- **CronJob:** tạo Job theo lịch cron (`*/1 * * * *` = mỗi phút). `concurrencyPolicy: Forbid` không cho chạy chồng job mới khi job cũ chưa xong.
+- **ConfigMap:** lưu cấu hình không bí mật, mount vào pod như file hoặc biến môi trường.
+- **Secret:** lưu dữ liệu nhạy cảm (mật khẩu, token), được mã hóa base64 trong etcd. `stringData` cho phép viết giá trị thường, K8s tự đổi sang base64.
+- **Probe:** kiểm tra sức khỏe container.
+  - **readinessProbe:** pod chưa sẵn sàng thì không nhận traffic từ Service.
+  - **livenessProbe:** pod không khỏe thì kubelet khởi động lại container.
+- **resources.requests / limits:** `requests` là lượng tài nguyên tối thiểu để lập lịch; `limits` là mức trần. HPA (Bài 10) tính phần trăm CPU dựa trên `requests`.
+- **PodDisruptionBudget (PDB):** giới hạn số pod được phép tạm dừng khi bảo trì (như `kubectl drain`).
+- **podAntiAffinity:** ưu tiên đặt các pod cùng ứng dụng lên các node khác nhau.
+
+**Nhắc lại:** Pod và label từ Bài 0; Service dùng `selector` để chọn pod đã nói ở Bài 4; Secret và ConfigMap được dùng trong Deployment này.
+
 ## Luyện tập
 
 ```powershell
@@ -56,6 +76,26 @@ kubectl -n demo wait --for=condition=complete job/report-manual --timeout 60s
 kubectl -n demo logs job/report-manual
 kubectl -n demo delete job report-manual
 ```
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `kubectl -n demo get deploy,rs,pods,statefulset,daemonset,job,cronjob,pdb -o wide` | Xem nhiều loại workload cùng lúc | `rs` là ReplicaSet; `pdb` là PodDisruptionBudget |
+| `kubectl -n demo exec deploy/web -- cat ...` | Đọc file trong một pod của Deployment | `deploy/web`: chọn một pod của Deployment `web` |
+| `kubectl -n demo exec deploy/web -- printenv \| Select-String "APP_"` | Liệt kê biến môi trường của pod, lọc theo tiền tố | `printenv`: in biến môi trường |
+| `kubectl -n demo logs job/db-migrate` | Xem log của Job | `logs job/<tên>`: log của pod thuộc Job |
+| `kubectl -n demo get jobs -l app=report` | Liệt kê Job do CronJob `report` tạo ra | `-l app=report`: chọn theo label |
+| `kubectl -n demo get jobs ... --sort-by=.metadata.creationTimestamp -o jsonpath="{.items[-1:].metadata.name}"` | Lấy tên Job mới nhất | `--sort-by`: sắp xếp theo trường; `jsonpath "{.items[-1:]...}"`: phần tử cuối |
+| `kubectl -n demo set env deploy/web DEMO_VERSION=v2` | Đặt biến môi trường, tạo revision mới | `set env <kind>/<tên> KEY=VALUE`: sửa pod template |
+| `kubectl -n demo rollout status deploy/web --timeout 120s` | Chờ rollout hoàn tất | `--timeout`: thời gian chờ tối đa |
+| `kubectl -n demo rollout history deploy/web` | Xem danh sách revision | Không tham số |
+| `kubectl -n demo rollout undo deploy/web` | Quay lại revision trước | Mặc định quay lại một bước; `--to-revision=N` để chọn revision |
+| `kubectl -n demo create job report-manual --from=cronjob/report` | Tạo Job thủ công từ CronJob | `--from=cronjob/<tên>`: dùng template của CronJob |
+| `kubectl -n demo wait --for=condition=complete job/report-manual --timeout 60s` | Chờ Job hoàn thành | `--for=condition=<trạng thái>`; `--timeout`: thời gian tối đa |
+| `kubectl -n demo delete job report-manual` | Xóa Job thử nghiệm | Không tham số |
+
+**Lưu ý:** cảnh báo về annotation `last-applied-configuration` khi `rollout undo` là bình thường, không phải lỗi.
 
 ## Xác minh
 

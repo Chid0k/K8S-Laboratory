@@ -17,6 +17,18 @@
 - Chế độ lab: IPIP (`ipip=Always`), `blockSize=26`, `natOutgoing=true`.
 - Mỗi pod nhận IP trong `192.168.0.0/16`; các node có subnet /26 riêng và định tuyến với nhau qua tunnel IPIP.
 
+## Lý thuyết và khái niệm
+
+- **CNI (Container Network Interface):** chuẩn giao diện để plugin mạng cấp IP cho pod và định tuyến giữa các node. Kubernetes không tự làm việc này.
+- **Mô hình mạng của Kubernetes:** mọi pod nhận một IP riêng, và mọi pod đều nói chuyện được với mọi pod khác mà không cần NAT.
+- **Calico:** CNI phổ biến. Ngoài cấp IP và định tuyến, Calico còn thực thi NetworkPolicy (Bài 9).
+- **IPPool:** dải IP mà Calico cấp cho pod. Trong lab là `192.168.0.0/16`.
+- **blockSize=26:** mỗi node nhận một khối IP /26 (64 địa chỉ) từ IPPool.
+- **IPIP:** cách đóng gói traffic giữa các node. Lab dùng `ipip=Always` (đóng gói mọi traffic liên node). VXLAN là phương án khác, lab tắt.
+- **natOutgoing:** cho phép pod ra ngoài cụm qua NAT trên node.
+
+**Nhắc lại:** `podSubnet: 192.168.0.0/16` và `disableDefaultCNI: true` từ Bài 1 là lý do node `NotReady` và lý do phải cài Calico. kube-proxy và Service từ Bài 2 hoạt động trên nền mạng do CNI cung cấp.
+
 ## Luyện tập
 
 ```powershell
@@ -38,6 +50,20 @@ kubectl -n demo get pods -o wide
 # 5. Kiểm tra pod nói chuyện liên node (client-allowed ở node này gọi server ở node khác)
 kubectl -n netpol-demo exec client-allowed -- wget -q -T 3 -O - http://server/ | Select-String "Welcome to nginx"
 ```
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `.\scripts\03-install-calico.ps1` | Áp dụng `addons\calico.yaml`, chờ DaemonSet và node Ready | Không tham số |
+| `kubectl get pods -n kube-system -l k8s-app=calico-node -o wide` | Liệt kê pod Calico trên từng node | `-l`: lọc theo label selector |
+| `kubectl get nodes` | Xem trạng thái node (Ready/NotReady) | Không tham số |
+| `kubectl get ippools.crd.projectcalico.org default-ipv4-ippool -o yaml` | Xem đối tượng IPPool | Tên đầy đủ của CRD là `ippools.crd.projectcalico.org`; `-o yaml`: in toàn bộ spec |
+| `kubectl get ... -o jsonpath="cidr={.spec.cidr} ..."` | Lấy đúng vài trường cần xem | `-o jsonpath`: trích giá trị theo đường dẫn JSON |
+| `kubectl -n demo get pods -o wide` | Xem pod demo và node chạy chúng | `-n demo`: namespace |
+| `kubectl -n netpol-demo exec client-allowed -- wget ...` | Chạy lệnh trong pod | `exec <pod> --`: dấu `--` ngăn kubectl hiểu nhầm cờ của lệnh bên trong |
+| `wget -q -T 3 -O - URL` | Tải nội dung URL | `-q`: không in log; `-T 3`: timeout 3 giây; `-O -`: ghi ra stdout |
+| `\| Select-String "..."` | Lọc dòng có chuỗi cần tìm (PowerShell) | Dòng đầu vào được giữ nếu khớp chuỗi |
 
 ## Xác minh
 

@@ -67,6 +67,22 @@
 | `netpol-demo` | Demo NetworkPolicy (server, client-allowed, client-blocked) |
 | `quota-demo` | Demo ResourceQuota và LimitRange |
 
+## Lý thuyết và khái niệm
+
+- **Cluster (cụm):** tập hợp các máy (node) cùng chạy ứng dụng dạng container, được quản lý bởi Kubernetes (K8s).
+- **Control plane:** "bộ não" của cụm, gồm:
+  - **kube-apiserver:** cổng API duy nhất. Mọi lệnh `kubectl`, mọi thành phần khác đều đi qua đây.
+  - **etcd:** kho lưu trạng thái cụm (key-value). Chỉ apiserver được đọc/ghi trực tiếp.
+  - **kube-scheduler:** chọn node cho pod mới dựa trên tài nguyên và ràng buộc.
+  - **kube-controller-manager:** chạy các vòng lặp (controller) so sánh trạng thái thực tế với trạng thái mong muốn và sửa chênh lệch.
+- **Node:** máy (ở đây là container Docker) chạy pod. Gồm kubelet (agent đảm bảo container chạy đúng khai báo), container runtime (containerd) và kube-proxy (luật mạng cho Service).
+- **Pod:** đơn vị triển khai nhỏ nhất, chứa một hoặc nhiều container dùng chung IP và storage.
+- **Namespace:** nhóm logic để tách tài nguyên (ví dụ `demo`, `monitoring`). Không phải ranh giới bảo mật tuyệt đối nếu không có RBAC và NetworkPolicy.
+- **Add-on:** thành phần mở rộng chạy trong cụm như CoreDNS (DNS), Calico (mạng), ingress-nginx (vào HTTP), metrics-server, Prometheus.
+- **Mô hình khai báo (declarative):** bạn mô tả trạng thái mong muốn (YAML), controller liên tục đưa trạng thái thực tế về đúng mô tả đó. Đây là lý do pod bị xóa sẽ được tạo lại.
+
+**Nhắc lại:** Bài này là bài đầu tiên, chưa có khái niệm nào cần nhắc lại.
+
 ## Luyện tập
 
 1. Liệt kê toàn bộ namespace và pod hệ thống:
@@ -77,6 +93,18 @@
    ```
 2. Đối chiếu từng dòng trong bảng ở mục 2 với output (ví dụ `kubectl get ds -n kube-system`, `kubectl -n demo get all`).
 3. Trả lời: từ ngoài cụm có thể vào web bằng những đường nào? Service nào chịu trách nhiệm?
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `. .\scripts\env.ps1` | Chạy script trong cùng phiên PowerShell để đặt `PATH`, `KUBECONFIG`, `HOME` | Dấu chấm đầu lệnh (dot-source) giữ biến môi trường lại cho phiên hiện tại |
+| `kubectl get ns` | Liệt kê các namespace | `get` đọc tài nguyên; `ns` là viết tắt của `namespaces` |
+| `kubectl get pods -A -o wide` | Liệt kê pod ở mọi namespace, kèm IP và node | `-A` (`--all-namespaces`): tất cả namespace; `-o wide`: thêm cột IP, NODE |
+| `kubectl get ds -n kube-system` | Liệt kê DaemonSet trong `kube-system` | `ds` là `daemonset`; `-n` chọn namespace |
+| `kubectl -n demo get all` | Liệt kê các loại tài nguyên chính trong `demo` | `all` gồm pod, service, deployment, replicaset... (không gồm ConfigMap, Secret, Ingress) |
+| `helm list -A` | Liệt kê các release Helm đã cài | `-A` (`--all-namespaces`): mọi namespace |
+| `kubectl get nodes -o wide` | Liệt kê node kèm IP, OS, kernel, container runtime | `-o wide`: thêm thông tin chi tiết của node |
 
 ## Xác minh
 

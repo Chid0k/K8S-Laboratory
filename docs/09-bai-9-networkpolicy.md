@@ -27,6 +27,19 @@ NetworkPolicy có tính **cộng dồn** (các rule cho phép cộng lại). Đ�
 
 Ngoài ra trong namespace `demo`, `manifests/15-networkpolicy-redis.yaml` có `allow-redis-ingress`: chỉ pod `app=web` được vào Redis cổng 6379 (điểm nhấn: policy chỉ áp dụng cho pod được chọn, không cần default-deny toàn namespace).
 
+## Lý thuyết và khái niệm
+
+- **NetworkPolicy:** tài nguyên quy định pod nào được phép nói chuyện với pod nào. Chỉ có hiệu lực khi CNI hỗ trợ (Calico trong lab, Bài 3).
+- **podSelector:** chọn pod mà policy áp dụng. Pod trống `{}` nghĩa là mọi pod trong namespace.
+- **policyTypes `Ingress` / `Egress`:** policy kiểm soát traffic vào (Ingress) hay ra (Egress).
+- **Default deny:** policy chọn tất cả pod và không có rule cho phép. Khi đã có policy chọn một pod, mọi traffic không được rule nào cho phép sẽ bị chặn.
+- **Allow-list:** thêm rule cho phép từng luồng cụ thể. Các rule cộng dồn, không có rule "deny" riêng.
+- **from / to:** nguồn (Ingress) hoặc đích (Egress) được phép, chọn bằng `podSelector` và/hoặc `namespaceSelector`.
+- **Cần mở DNS:** nếu default-deny chặn Egress, pod không hỏi được DNS. Phải mở UDP/TCP 53 tới CoreDNS.
+- **Lưu ý:** NetworkPolicy chỉ có tác dụng khi CNI thực thi nó. Nếu cụm dùng CNI không hỗ trợ, policy được tạo nhưng không chặn gì. Lab dùng Calico nên policy có hiệu lực.
+
+**Nhắc lại:** CoreDNS và Service `kube-dns` từ Bài 4 là đích của rule DNS; Calico (Bài 3) là thành phần thực thi policy; label của pod (Bài 6) là căn cứ để chọn pod.
+
 ## Luyện tập
 
 ```powershell
@@ -48,6 +61,20 @@ kubectl -n netpol-demo exec client-blocked -- nslookup server.netpol-demo.svc.cl
 kubectl -n demo exec deploy/web -- sh -c 'nc -w 2 redis 6379 </dev/null; echo EXIT=$?'
 kubectl -n ingress-nginx exec deploy/ingress-nginx-controller -- sh -c 'nc -w 2 redis.demo.svc.cluster.local 6379 </dev/null; echo EXIT=$?'
 ```
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `kubectl -n netpol-demo get pods,svc,networkpolicy -o wide` | Xem đối tượng của bài | `networkpolicy` là tên viết đủ của `netpol` |
+| `kubectl -n netpol-demo exec client-allowed -- wget -q -T 3 -O - http://server/` | Gọi `server` từ pod được phép | `-T 3`: timeout 3 giây, để không chờ lâu khi bị chặn |
+| `kubectl -n netpol-demo exec client-blocked -- wget ...` | Gọi `server` từ pod bị chặn | Kết quả: timeout, do không có rule cho phép |
+| `kubectl -n netpol-demo exec client-blocked -- nslookup ...` | Kiểm tra DNS vẫn chạy | Thành công nhờ rule `allow-dns-egress` |
+| `kubectl -n demo exec deploy/web -- sh -c 'nc -w 2 redis 6379 </dev/null; echo EXIT=$?'` | Kiểm tra kết nối TCP tới Redis | `nc -w 2`: timeout 2 giây; `</dev/null`: không gửi dữ liệu; `echo EXIT=$?`: in mã thoát (0 = thành công) |
+| `kubectl apply -f ...` / `kubectl delete -f ...` | Áp dụng hoặc gỡ policy từ file | `-f <file>`: đọc manifest từ file |
+| `Start-Sleep -Seconds 5` | Chờ Calico cập nhật rule | Tránh test quá sớm |
+
+**Ghi nhớ:** `EXIT=0` nghĩa là kết nối thành công, `EXIT=1` nghĩa là bị chặn.
 
 ## Xác minh
 

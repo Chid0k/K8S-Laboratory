@@ -25,6 +25,20 @@ Namespace `quota-demo`:
 - **LimitRange `lab-limits`**: tự điền cho container không khai báo resources: request mặc định 50m CPU / 64Mi RAM, limit mặc định 200m CPU / 128Mi RAM.
 - Nhờ LimitRange, pod tạo không ghi resources vẫn hợp lệ với quota: 5 pod × request 50m = 250m ≤ 500m; 5 × limit 200m = 1000m = 1 (đúng giới hạn); pod thứ 6 bị từ chối vì vượt `pods` và `limits.cpu`.
 
+## Lý thuyết và khái niệm
+
+- **Authentication (xác thực):** bạn là ai. **Authorization (phân quyền):** bạn được làm gì. RBAC thuộc phần phân quyền.
+- **ServiceAccount:** danh tính cho pod hoặc ứng dụng, khác với người dùng. Mỗi namespace có ServiceAccount `default`.
+- **Role:** tập quyền trong một namespace. **ClusterRole:** tập quyền toàn cụm (hoặc dùng cho tài nguyên không thuộc namespace như `nodes`).
+- **RoleBinding / ClusterRoleBinding:** gắn Role/ClusterRole cho chủ thể (ServiceAccount, User, Group).
+- **Verb:** hành động như `get`, `list`, `watch`, `create`, `update`, `delete`.
+- **Nguyên tắc quyền tối thiểu (least privilege):** chỉ cấp đúng quyền cần thiết.
+- **ResourceQuota:** giới hạn tổng tài nguyên của cả namespace (số pod, tổng `requests`, `limits`).
+- **LimitRange:** đặt giá trị mặc định và giới hạn cho từng container trong namespace. Nhờ đó pod không khai báo tài nguyên vẫn qua được Quota.
+- **Forbidden (403):** lỗi khi không đủ quyền hoặc vượt quota.
+
+**Nhắc lại:** `requests` và `limits` từ Bài 6 là thứ mà ResourceQuota đếm. Namespace là đơn vị để gắn Quota và RBAC (Bài 0).
+
 ## Luyện tập
 
 ```powershell
@@ -49,6 +63,20 @@ kubectl -n quota-demo run extra --image=busybox:1.36 --restart=Never
 # 4. Dọn dẹp
 kubectl -n quota-demo delete deployment quota-demo-app
 ```
+
+## Giải thích lệnh
+
+| Lệnh | Ý nghĩa | Tham số quan trọng |
+|---|---|---|
+| `kubectl auth can-i list pods --as=system:serviceaccount:demo:demo-viewer -n demo` | Kiểm tra một ServiceAccount có quyền thực hiện thao tác không | `can-i <verb> <resource>`; `--as=system:serviceaccount:<ns>:<tên>`: giả danh ServiceAccount; `-n`: namespace |
+| `kubectl auth can-i get nodes --as=system:serviceaccount:demo:node-viewer` | Kiểm tra quyền cấp cụm | Không có `-n` vì `nodes` không thuộc namespace |
+| `kubectl -n quota-demo create deployment quota-demo-app --image=nginx:1.27-alpine --replicas=7` | Tạo Deployment 7 replica | `--image`; `--replicas`: số pod mong muốn |
+| `Start-Sleep -Seconds 6` | Chờ 6 giây (PowerShell) | `-Seconds`: số giây |
+| `kubectl -n quota-demo get resourcequota lab-quota -o jsonpath="{.status.used}"` | Xem mức đang dùng của Quota | `-o jsonpath`: chỉ lấy trường `status.used` |
+| `kubectl -n quota-demo run extra --image=busybox:1.36 --restart=Never` | Tạo một pod đơn lẻ (sẽ bị Quota từ chối) | `run <tên> --image`; `--restart=Never`: tạo Pod, không tạo Deployment |
+| `kubectl -n quota-demo delete deployment quota-demo-app` | Dọn dẹp | Xóa Deployment, kéo theo ReplicaSet và pod |
+
+**Ghi nhớ:** `Forbidden: exceeded quota` là kết quả đúng khi test Quota. Lỗi này không phải lỗi cấu hình.
 
 ## Xác minh
 
