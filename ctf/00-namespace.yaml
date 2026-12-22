@@ -1,0 +1,8 @@
+# CTF lab — CHỈ dùng trong cụm lab k8s-lab trên máy này.
+# Namespace này chứa lỗ hổng có chủ đích để luyện tập. KHÔNG triển khai ra ngoài.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ctf-lab
+  labels:
+    lab: ctf

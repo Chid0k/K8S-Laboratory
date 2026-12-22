@@ -1,0 +1,19 @@
+# CTF Thử thách C (đích) — Secret chứa flag. Chỉ diag-sa có quyền đọc.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vault-keys
+  namespace: ctf-lab
+type: Opaque
+stringData:
+  flag: CTF{sa_token_to_secret_pivot}
+  note: "rotate every 90 days"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: old-keys
+  namespace: ctf-lab
+type: Opaque
+stringData:
+  note: "đã thu hồi, không còn dùng"

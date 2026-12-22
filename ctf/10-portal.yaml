@@ -1,0 +1,67 @@
+# CTF Thử thách A — Lộ thông tin (Unauthenticated recon)
+# Lỗ hổng có chủ đích: file backup nằm công khai trong web root, robots.txt tiết lộ đường dẫn.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: portal-content
+  namespace: ctf-lab
+data:
+  index.html: |
+    <!doctype html>
+    <html><head><title>Portal nội bộ</title></head>
+    <body>
+      <h1>Portal nội bộ — Phòng vận hành</h1>
+      <p>Trang đang bảo trì. Liên hệ đội vận hành nếu cần truy cập.</p>
+    </body></html>
+  robots.txt: |
+    User-agent: *
+    Disallow: /backup/
+  backup_config.bak: |
+    # cấu hình sao lưu tự động (bản cũ)
+    diag_service = diag.ctf-lab.svc.cluster.local:8080
+    diag_endpoint = /cgi-bin/ping
+    # TODO: xóa file này khỏi web root
+    flag_a = CTF{robots_txt_leaked_backup}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portal
+  namespace: ctf-lab
+  labels:
+    app: portal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: portal
+  template:
+    metadata:
+      labels:
+        app: portal
+    spec:
+      containers:
+        - name: httpd
+          image: busybox:1.36
+          command: ["sh", "-c", "mkdir -p /www/backup && cp /src/index.html /src/robots.txt /www/ && cp /src/backup_config.bak /www/backup/config.bak && httpd -f -p 8080 -h /www"]
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - name: content
+              mountPath: /src
+      volumes:
+        - name: content
+          configMap:
+            name: portal-content
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: portal
+  namespace: ctf-lab
+spec:
+  selector:
+    app: portal
+  ports:
+    - port: 8080
+      targetPort: 8080

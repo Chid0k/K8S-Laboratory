@@ -31,7 +31,9 @@ D:\K8S-Lab\
 ├─ addons\calico.yaml                # Manifest Calico v3.33.1 (IPPool 192.168.0.0/16)
 ├─ manifests\                        # 01..23 (namespace, workload, network, RBAC, HPA...)
 │  └─ helm\                          # Values Helm + MetalLB IP pool
-├─ scripts\                          # Script tự động + lab-curl.ps1
+├─ scripts\                          # Script tự động + lab-curl.ps1 + audit-custom.ps1 + ctf-up/down.ps1
+├─ compliance\                       # kube-bench jobs và báo cáo CIS (Bài 14, 16)
+├─ ctf\                              # CTF lab (namespace ctf-lab). ANSWERS.md chứa đáp án, KHÔNG đọc trước khi thử
 ├─ docs\                             # Tài liệu từng bài
 ├─ bin\                              # kind.exe, helm.exe, kubectl.exe (portable)
 ├─ .kube\config                      # Kubeconfig của cụm (nằm trong lab)
@@ -105,3 +107,8 @@ Mỗi bài đều có: **Mục tiêu → Nội dung/Cấu hình → Luyện tậ
 | 11 | MetalLB (Service LoadBalancer) | [docs/11-bai-11-metallb.md](docs/11-bai-11-metallb.md) |
 | 12 | Observability: Prometheus, Grafana, Alertmanager | [docs/12-bai-12-monitoring.md](docs/12-bai-12-monitoring.md) |
 | 13 | Tổng hợp, kiểm chứng, xử lý sự cố, dọn dẹp | [docs/13-bai-13-tong-hop-kiem-tra.md](docs/13-bai-13-tong-hop-kiem-tra.md) |
+| 14 | Audit CIS với kube-bench, tổng quan Nessus | [docs/14-bai-14-audit-bao-mat.md](docs/14-bai-14-audit-bao-mat.md) |
+| 15 | Bảo mật: thu thập thông tin về cụm (auth / unauth) | [docs/15-bai-15-thu-thap-thong-tin-cum.md](docs/15-bai-15-thu-thap-thong-tin-cum.md) |
+| 16 | Bảo mật: tuân thủ CIS và tiêu chuẩn tự định nghĩa (LAB-STD) | [docs/16-bai-16-audit-tuan-thu.md](docs/16-bai-16-audit-tuan-thu.md) |
+| 17 | Bảo mật: đánh giá lỗ hổng với Nessus và đọc báo cáo | [docs/17-bai-17-danh-gia-lo-hong.md](docs/17-bai-17-danh-gia-lo-hong.md) |
+| 18 | Bảo mật: CTF tấn công và leo quyền trong `ctf-lab` | [docs/18-bai-18-ctf-kubernetes.md](docs/18-bai-18-ctf-kubernetes.md) |
