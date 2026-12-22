@@ -78,6 +78,40 @@ kubectl -n quota-demo delete deployment quota-demo-app
 
 **Ghi nhớ:** `Forbidden: exceeded quota` là kết quả đúng khi test Quota. Lỗi này không phải lỗi cấu hình.
 
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ kubectl auth can-i list pods --as=system:serviceaccount:demo:demo-viewer -n demo     → yes
+$ kubectl auth can-i delete pods --as=system:serviceaccount:demo:demo-viewer -n demo   → no
+$ kubectl auth can-i list pods --as=system:serviceaccount:demo:demo-viewer -n default  → no
+$ kubectl auth can-i get nodes --as=system:serviceaccount:demo:node-viewer
+Warning: resource 'nodes' is not namespace scoped
+yes
+$ kubectl auth can-i delete nodes --as=system:serviceaccount:demo:node-viewer
+Warning: resource 'nodes' is not namespace scoped
+no
+
+$ quota lab-quota (trước khi test): {"limits.cpu":"0","pods":"0","requests.cpu":"0",...}
+
+$ kubectl -n quota-demo create deployment quota-demo-app --replicas=7
+$ kubectl -n quota-demo get pods
+quota-demo-app-...  1/1 Running   (x5 pod)
+
+$ kubectl -n quota-demo get resourcequota lab-quota -o jsonpath="{.status.used}"
+{"limits.cpu":"1","limits.memory":"640Mi","pods":"5","requests.cpu":"250m","requests.memory":"320Mi"}
+
+$ kubectl -n quota-demo run extra --image=busybox:1.36 --restart=Never
+Error from server (Forbidden): pods "extra" is forbidden: exceeded quota: lab-quota,
+requested: limits.cpu=200m,pods=1, used: limits.cpu=1,pods=5, limited: limits.cpu=1,pods=5
+```
+
+**Giải thích output:**
+- **`yes`/`no` của `can-i`:** kết quả là `yes` khi ServiceAccount có quyền, `no` khi không. Đây là cách kiểm tra RBAC mà không cần thực hiện thao tác thật.
+- **Cảnh báo `not namespace scoped`:** `nodes` là tài nguyên cấp cụm nên không có namespace. Cảnh báo chỉ là thông tin, không phải lỗi. Quyền `get nodes` do ClusterRole cấp.
+- **`requested ... used ... limited`:** đây là cách đọc lỗi Quota. `requested` là thứ pod mới muốn dùng, `used` là đang dùng, `limited` là giới hạn. Ở đây `pods=5` đã đạt giới hạn.
+- **Chỉ 5/7 pod được tạo:** Deployment vẫn mong muốn 7 replica, nhưng ReplicaSet không tạo được pod thứ 6 trở đi. Đây là hành vi đúng của Quota.
+- **`used` của `limits.cpu=1` và `requests.cpu=250m`:** khớp với tính toán ở phần Lý thuyết: 5 × 200m = 1 và 5 × 50m = 250m.
+
 ## Xác minh
 
 Kết quả mong đợi:

@@ -76,6 +76,33 @@ kubectl -n ingress-nginx exec deploy/ingress-nginx-controller -- sh -c 'nc -w 2 
 
 **Ghi nhớ:** `EXIT=0` nghĩa là kết nối thành công, `EXIT=1` nghĩa là bị chặn.
 
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ kubectl -n netpol-demo get pods,svc,networkpolicy -o wide
+client-allowed  1/1 Running  192.168.217.170  k8s-lab-worker
+client-blocked  1/1 Running  192.168.217.171  k8s-lab-worker
+server          1/1 Running  192.168.217.169  k8s-lab-worker
+networkpolicy: allow-allowed-client-egress, allow-dns-egress, allow-server-ingress, default-deny-all
+
+$ client-allowed → server:   <title>Welcome to nginx!</title> / <h1>Welcome to nginx!</h1>
+$ client-blocked → server:   wget: download timed out     (EXIT=1)
+$ client-blocked → DNS:      Address: 10.104.83.8          (DNS vẫn hoạt động)
+$ web → redis:               EXIT=0
+$ ingress-nginx → redis:     EXIT=1
+
+--- Thử nghiệm: gỡ 4 policy ---
+client-blocked → server:     <h1>Welcome to nginx!</h1>      (đã thông)
+--- Áp dụng lại ---
+client-blocked → server:     wget: download timed out       (đã chặn lại)
+```
+
+**Giải thích output:**
+- **`download timed out` là kết quả đúng:** policy `default-deny-all` đã loại bỏ mọi egress của `client-blocked`. Không có lỗi `Connection refused` vì gói tin bị bỏ, không được trả lời.
+- **`EXIT=0` và `EXIT=1`:** mã thoát của `nc`. `0` là kết nối TCP thành công, `1` là thất bại. Đây là cách kiểm tra cổng mà không cần công cụ phức tạp.
+- **Web → Redis được phép, ingress-nginx → Redis bị chặn:** `allow-redis-ingress` chỉ cho pod có label `app=web` vào cổng 6379.
+- **Thử nghiệm gỡ/áp dụng lại:** cho thấy policy là nguyên nhân chặn, không phải lỗi mạng. Lưu ý: các policy đã được xóa và tạo lại từ manifest nên tuổi (AGE) đã reset, nội dung không đổi.
+
 ## Xác minh
 
 Kết quả mong đợi:

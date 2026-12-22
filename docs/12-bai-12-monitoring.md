@@ -79,6 +79,49 @@ kubectl get --raw "/api/v1/namespaces/monitoring/services/monitoring-kube-promet
 
 **Ghi nhớ:** `--raw` với đường dẫn proxy giúp truy vấn Prometheus mà không cần `port-forward`.
 
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ kubectl -n monitoring get pods -o wide
+alertmanager-...-0                    2/2  Running   2 restarts
+monitoring-grafana-57874b68d-5nk24    2/3  Running   8 restarts     <-- KHÔNG ĐẠT
+monitoring-kube-prometheus-operator   1/1  Running
+monitoring-kube-state-metrics         1/1  Running
+monitoring-prometheus-node-exporter   1/1 x3 (mỗi node một pod)
+prometheus-...-0                      2/2  Running
+
+$ kubectl -n monitoring get ingress,certificate
+ingress/monitoring-grafana     nginx  grafana.local  10.96.187.107  80, 443
+certificate/grafana-tls        True   grafana-tls
+
+$ query count(up)
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[...,"29"]}]}}
+
+$ query up{namespace="ingress-nginx"}
+{"metric":{"job":"ingress-nginx-controller-metrics","instance":"192.168.107.202:10254", ...},"value":[...,"1"]}
+
+$ lab-curl.ps1 https://grafana.local/api/health
+<html><title>503 Service Temporarily Unavailable</title></html>    <-- KHÔNG ĐẠT
+
+$ Chẩn đoán Grafana
+Readiness probe failed: Get "http://192.168.217.159:3000/api/health": context deadline exceeded
+Last State: Terminated  Reason: Error  Exit Code: 137  (lặp lại nhiều lần)
+grafana container:  requests cpu=50m mem=128Mi   limits cpu=300m mem=256Mi
+kubectl top (grafana):  CPU 300m (= limit)   MEMORY 237Mi (sát limit 256Mi)
+Node k8s-lab-worker: MemoryPressure=False, DiskPressure=False  (node không thiếu tài nguyên)
+```
+
+**Giải thích output:**
+- **`2/3 Running` của Grafana:** pod có 3 container, một trong các container đang không sẵn sàng. Đây là lý do pod không nhận traffic.
+- **`count(up)=29`:** Prometheus đang scrape được 29 target. Đây là chỉ số tổng quát để kiểm tra Prometheus còn hoạt động.
+- **`up{...}=1`:** target ingress-nginx đang được scrape thành công. Địa chỉ `192.168.107.202` là IP pod hiện tại. Tài liệu ghi `.197` là giá trị của lần chạy khác, IP pod thay đổi theo lần tạo.
+- **Chẩn đoán Grafana:**
+  - `Exit Code 137` là tiến trình bị kill bằng SIGKILL, thường do hết bộ nhớ (OOM) hoặc bị kubelet kill. Output không ghi rõ `OOMKilled`, nên đây là giả thuyết, chưa xác nhận.
+  - CPU đang chạm đúng giới hạn 300m, nghĩa là container bị throttle, khiến health check timeout.
+  - Bộ nhớ 237Mi gần giới hạn 256Mi, khả năng cao là nguyên nhân.
+  - Node không thiếu tài nguyên, nên vấn đề nằm ở giới hạn của chính container chứ không phải của cả node.
+- **Hướng sửa (chưa áp dụng):** tăng `limits` của Grafana trong `manifests/helm/kube-prometheus-stack-values.yaml` rồi `helm upgrade`. Cần xác nhận trước khi thay đổi.
+
 ## Xác minh
 
 Kết quả mong đợi:

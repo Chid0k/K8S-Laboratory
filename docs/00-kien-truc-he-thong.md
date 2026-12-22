@@ -106,6 +106,28 @@
 | `helm list -A` | Liệt kê các release Helm đã cài | `-A` (`--all-namespaces`): mọi namespace |
 | `kubectl get nodes -o wide` | Liệt kê node kèm IP, OS, kernel, container runtime | `-o wide`: thêm thông tin chi tiết của node |
 
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ kubectl get ns
+cert-manager  compliance  default  demo  ingress-nginx  kube-node-lease  kube-public
+kube-system  local-path-storage  metallb-system  monitoring  netpol-demo  quota-demo        (13 namespace)
+
+$ kubectl get nodes -o wide
+k8s-lab-control-plane  Ready  control-plane  17h  v1.37.0  172.19.0.4  Debian GNU/Linux 13  containerd://2.3.4
+k8s-lab-worker         Ready  <none>         17h  v1.37.0  172.19.0.3  ...
+k8s-lab-worker2        Ready  <none>         17h  v1.37.0  172.19.0.2  ...
+
+$ helm list -A  →  5 release: cert-manager, ingress-nginx, metallb, metrics-server, monitoring (đều REVISION 1)
+```
+
+**Giải thích output:**
+- **13 namespace:** 9 namespace của lab (đã nêu trong bảng) cộng `default`, `kube-node-lease`, `kube-public` là namespace mặc định của K8s. **`compliance` không có trong README**: nó chứa 3 pod `kube-bench-*` ở trạng thái `Completed`, tên gợi ý là công cụ kiểm tra cấu hình theo CIS benchmark. Đây là thứ tồn tại sẵn trong cụm, chưa được tài liệu hóa.
+- **`STATUS Ready`:** node đã sẵn sàng vì Calico đã cài (Bài 3).
+- **`INTERNAL-IP 172.19.0.x`:** địa chỉ của node container trên mạng Docker `kind`. Đây khác với IP của pod (`192.168.x.y`, cấp bởi Calico).
+- **`CONTAINER-RUNTIME containerd://2.3.4`:** runtime được kubelet dùng.
+- **`REVISION 1`** của mọi release Helm: chưa có lần `helm upgrade` nào.
+
 ## Xác minh
 
 ```powershell

@@ -106,6 +106,38 @@ curl.exe -s -o NUL -w "http_status=%{http_code}`n" --resolve "web.local:80:$ip" 
 
 **Nhắc nhanh:** HTTP `308` nghĩa là chuyển hướng vĩnh viễn sang HTTPS. `--resolve` giúp test tên miền `web.local` mà không cần sửa file hosts của Windows.
 
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ kubectl -n ingress-nginx get pods,svc
+pod/ingress-nginx-controller-6d465d6766-xwg6d  1/1 Running  (IP 192.168.107.202, node k8s-lab-control-plane)
+service/ingress-nginx-controller  ClusterIP  10.96.187.107  80/TCP,443/TCP
+
+$ kubectl -n demo get ingress,certificate,secret
+ingress.networking.k8s.io/web          nginx  web.local  10.96.187.107  80, 443
+certificate.cert-manager.io/web-tls    True   web-tls
+secret/app-secret   Opaque              DATA 2
+secret/web-tls      kubernetes.io/tls   DATA 3
+
+$ lab-curl.ps1 -Url "https://web.local/" ...
+<h1>Kubernetes Lab - Web</h1>
+<p>Noi dung trang nay duoc mount tu ConfigMap <code>web-content</code>.</p>
+
+$ curl ... http://web.local/  →  http_status=308
+
+$ lab-curl.ps1 -Url "https://grafana.local/api/health" ...
+<h1>503 Service Temporarily Unavailable</h1>   <-- KHÔNG ĐẠT (xem Bài 12)
+```
+
+**Giải thích output:**
+- **`ingress-nginx-controller` chạy trên control-plane:** nhờ label `ingress-ready=true` và `nodeSelector`. Đây là node có `hostPort` 80/443.
+- **`ADDRESS 10.96.187.107`:** là ClusterIP của Service controller. Ingress dùng địa chỉ này để báo nó đang được phục vụ bởi controller nào.
+- **`READY True` của `web-tls`:** cert-manager đã cấp chứng chỉ. `DATA 3` (`tls.crt`, `tls.key`, `ca.crt`) là số khóa trong Secret.
+- **`app-secret Opaque DATA 2`:** Secret thường (không phải TLS), có 2 khóa `APP_USER` và `APP_PASSWORD`.
+- **HTTPS trả HTML:** TLS đã hoạt động từ đầu đến cuối (curl chấp nhận chứng chỉ nhờ `lab-curl.ps1`, không cần `-k`).
+- **`308`:** HTTP bị chuyển hướng sang HTTPS, đúng như kỳ vọng.
+- **`503` của Grafana:** không phải lỗi TLS hay Ingress. Ingress có đường đi nhưng **không có backend nào sẵn sàng** (pod Grafana không Ready, chi tiết ở Bài 12). Phân biệt được điều này giúp khoanh vùng lỗi nhanh.
+
 ## Xác minh
 
 Kết quả mong đợi:

@@ -69,6 +69,30 @@ Trả lời trước khi xem đáp án:
 6. Lưu trên PVC `data-redis-0` (1Gi, StorageClass `standard`, local-path provisioner) gắn qua `volumeClaimTemplates`; StatefulSet tạo lại pod `redis-0` và pod được xếp lại đúng node đang giữ PV nên dữ liệu còn nguyên.
 7. Lệnh: `kubectl -n demo get pods -l app=web -o wide` → 2 pod, thường nằm trên `k8s-lab-worker` và `k8s-lab-worker2` (nhờ podAntiAffinity ưu tiên).
 
+### Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ .\scripts\06-verify.ps1
+[PASS] API server /healthz = ok
+[PASS] All 3 nodes Ready
+[PASS] All pods Running or Succeeded
+[PASS] Calico calico-node 3/3 Ready
+... (tổng cộng 39 mục PASS)
+[FAIL] Grafana via Ingress HTTPS is healthy
+[PASS] Helm releases installed (5)
+
+=== VERIFY RESULT: 1 CHECK(S) FAILED ===
+
+$ .\scripts\07-test-hpa.ps1
+[hpa] PASS: scaled up to >=4 and scaled back to 2
+```
+
+**Giải thích output:**
+- **`39 PASS, 1 FAIL`:** kết quả hiện tại **không** đạt `ALL CHECKS PASSED` như tài liệu mong đợi. Mục lỗi là Grafana, đã phân tích ở Bài 12 (readiness timeout, giới hạn CPU/bộ nhớ có thể quá thấp).
+- **Các mục khác đều PASS:** mạng, DNS, storage, RBAC, NetworkPolicy, Ingress/TLS, MetalLB, Prometheus đang hoạt động.
+- **Kịch bản HPA PASS:** autoscaling vẫn hoạt động đầy đủ.
+- **Cách đọc kết quả verify:** mỗi mục in `[PASS]` hoặc `[FAIL]`. Khi có `FAIL`, đọc đúng dòng đó rồi tra bảng xử lý sự cố bên dưới, không cần chạy lại toàn bộ.
+
 ## 3. Xử lý sự cố thường gặp
 
 | Triệu chứng | Nguyên nhân | Cách xử lý |
@@ -106,9 +130,6 @@ Giải thích các lệnh chẩn đoán:
 | `kubectl -n <ns> logs <pod> --tail=100` | Xem 100 dòng log cuối | `--tail=N`: số dòng cuối; `-c <container>`: chọn container nếu pod có nhiều container |
 
 **Ghi nhớ:** Quy trình chẩn đoán chuẩn là `get` (xem trạng thái) → `describe` (xem Events) → `logs` (xem ứng dụng nói gì).
-
-## 3. Xử lý sự cố thường gặp
-
 
 ## 4. Dọn dẹp và tạo lại
 

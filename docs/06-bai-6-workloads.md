@@ -97,6 +97,52 @@ kubectl -n demo delete job report-manual
 
 **Lưu ý:** cảnh báo về annotation `last-applied-configuration` khi `rollout undo` là bình thường, không phải lỗi.
 
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ kubectl -n demo get deploy,rs,pods,statefulset,daemonset,job,cronjob,pdb -o wide
+deployment.apps/web          2/2  2  2  nginx:1.27-alpine  selector app=web
+replicaset.apps/web-658b...  2/2  2  2                    (revision hiện tại)
+replicaset.apps/web-68d6...  0/0  0  0                    (revision cũ, còn giữ để rollback)
+statefulset.apps/redis       1/1  redis:7-alpine
+daemonset.apps/node-agent    3    3  3  3  3  busybox:1.36
+job.batch/db-migrate         Complete  1/1  17s
+cronjob.batch/report         */1 * * * *  SUSPEND False  ACTIVE 0  LAST SCHEDULE 48s
+poddisruptionbudget/web-pdb  MIN AVAILABLE 1  ALLOWED DISRUPTIONS 1
+
+$ kubectl -n demo logs job/db-migrate
+Running database migration...
+Migration completed.
+
+$ kubectl -n demo exec deploy/web -- printenv | Select-String "APP_"
+APP_PASSWORD=demo-pass-123
+APP_USER=demo
+
+$ kubectl -n demo set env deploy/web DEMO_VERSION=v2
+deployment "web" successfully rolled out
+REVISION  CHANGE-CAUSE
+3         <none>
+4         <none>
+
+$ kubectl -n demo rollout undo deploy/web
+deployment.apps/web rolled back
+(printenv | Select-String "DEMO_VERSION") → không có dòng nào
+
+$ kubectl -n demo create job report-manual --from=cronjob/report
+job.batch/report-manual condition met
+Report generated at Tue Dec 22 03:01:36 UTC 2026
+```
+
+**Giải thích output:**
+- **Hai ReplicaSet:** `web-658b...` có 2 pod (revision hiện tại), `web-68d6...` về 0 (revision cũ). Deployment giữ ReplicaSet cũ để `rollout undo` có thể quay lại nhanh.
+- **`redis` StatefulSet `1/1`:** tên pod cố định `redis-0`, không có hậu tố ngẫu nhiên như pod của Deployment.
+- **`daemonset node-agent 3 3 3`:** `DESIRED = CURRENT = READY = 3`, nghĩa là mỗi node đúng một pod.
+- **`db-migrate COMPLETIONS 1/1`:** Job đã chạy xong một lần. Pod của Job ở trạng thái `Completed`, không tự restart.
+- **Tên Job của CronJob** (`report-29965138`, `report-29965139`...): hậu tố là số phút kể từ epoch, nên tăng dần theo mỗi lần chạy.
+- **`ALLOWED DISRUPTIONS 1`:** PDB cho phép tạm dừng 1 pod web khi bảo trì, vì còn 2 pod và `MIN AVAILABLE` là 1.
+- **Rollout:** `set env` tạo revision mới (3, 4). `rollout undo` quay lại revision trước, và biến `DEMO_VERSION` biến mất khỏi pod. Cảnh báo `last-applied-configuration` là bình thường khi dùng `kubectl set env` cùng `kubectl apply`.
+- **Job thủ công:** log có đúng một dòng `Report generated at ...`, đúng như mô tả CronJob.
+
 ## Xác minh
 
 Kết quả mong đợi:

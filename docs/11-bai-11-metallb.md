@@ -86,6 +86,33 @@ docker exec k8s-lab-worker curl -s -m 4 -o /dev/null -w "vip_http=%{http_code}`n
 | `docker network inspect kind --format "{{json .IPAM.Config}}"` | Xem subnet của mạng Docker `kind` | `--format`: trích trường bằng Go template; `{{json ...}}`: in dạng JSON |
 | `kubectl -n demo expose deploy web --name=web-lb2 --type=LoadBalancer --port=80 --target-port=80` | Tạo Service từ Deployment | `--name`; `--type`; `--port`: cổng Service; `--target-port`: cổng container |
 
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ kubectl -n metallb-system get ipaddresspool,l2advertisement
+ipaddresspool.metallb.io/lab-pool   AUTO ASSIGN true   ADDRESSES ["172.19.255.200-172.19.255.250"]
+l2advertisement.metallb.io/lab-l2   IPADDRESSPOOLS ["lab-pool"]
+
+$ kubectl get svc -n demo web-lb
+web-lb  LoadBalancer  10.111.210.67  172.19.255.200  80:32255/TCP
+
+$ docker network inspect kind --format "{{json .IPAM.Config}}"
+[{"Subnet":"fc00:f853:ccd:e793::/64", ...}, {"Subnet":"172.19.0.0/16","Gateway":"172.19.0.1"}]
+
+$ Test VIP từ pod ingress-nginx:  1
+$ Test VIP từ node (docker exec ... curl):  vip_http=200
+
+$ expose web-lb2 (thử nghiệm):
+web-lb2  LoadBalancer  10.102.212.154  172.19.255.201  80:31334/TCP
+```
+
+**Giải thích output:**
+- **`AUTO ASSIGN true`:** MetalLB tự cấp IP từ pool khi có Service LoadBalancer mới, không cần chỉ định.
+- **`EXTERNAL-IP 172.19.255.200`:** IP lấy từ pool. Nằm trong subnet `172.19.0.0/16` của mạng Docker `kind`, nên máy khác trong mạng này tới được.
+- **Subnet IPv6 `fc00:...`:** mạng Docker có cả IPv4 và IPv6. Chỉ dải IPv4 `172.19.0.0/16` có liên quan đến MetalLB trong lab.
+- **`web-lb2` nhận `172.19.255.201`:** đúng như dự đoán trong bài. IP được cấp tuần tự từ pool.
+- **`vip_http=200`:** traffic tới VIP đi qua L2 ARP tới một node, rồi kube-proxy chuyển tới pod web. Đây là đường đi đầy đủ của Service LoadBalancer.
+
 ## Xác minh
 
 Kết quả mong đợi:

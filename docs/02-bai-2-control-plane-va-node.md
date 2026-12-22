@@ -74,6 +74,39 @@ docker exec k8s-lab-worker crictl ps
 | `etcdctl endpoint health` | Kiểm tra etcd có khỏe và ghi được không | `--endpoints`: địa chỉ etcd; `--cacert`, `--cert`, `--key`: chứng chỉ TLS để xác thực |
 | `docker exec k8s-lab-worker crictl ps` | Xem container trên worker để so sánh | Không tham số; worker không có 4 container control plane |
 
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ docker exec k8s-lab-control-plane crictl ps --name "kube-apiserver|etcd|kube-scheduler|kube-controller-manager"
+CONTAINER    ...  STATE    ATTEMPT  POD                                            NAMESPACE
+807c0cf94e946    Running  1        kube-scheduler-k8s-lab-control-plane           kube-system
+fd0a12427f0a0    Running  1        kube-apiserver-k8s-lab-control-plane           kube-system
+a1cd832095d22    Running  1        kube-controller-manager-k8s-lab-control-plane  kube-system
+c6c65aed417fa    Running  1        etcd-k8s-lab-control-plane                     kube-system
+
+$ ... systemctl is-active kubelet containerd   (control-plane và worker)
+active
+active
+
+$ kubectl get --raw='/healthz'
+ok
+
+$ ... etcdctl endpoint health
+https://127.0.0.1:2379 is healthy: successfully committed proposal: took = 5.897295ms
+
+$ docker exec k8s-lab-worker crictl ps
+...  client, grafana, cert-manager-cainjector, metrics-server, calico-node, kube-proxy, nginx (web), redis, agent (node-agent)...
+(không có kube-apiserver, etcd, kube-scheduler, kube-controller-manager)
+```
+
+**Giải thích output:**
+- **`ATTEMPT 1`:** container đã được tạo lại một lần (cột `RESTARTS` của các pod hệ thống cũng là 1, cùng thời điểm khoảng 92 phút trước). Điều này khớp với việc Docker/WSL đã khởi động lại. Lần khởi động lại này không làm mất dữ liệu etcd.
+- **Cột `POD` và `NAMESPACE`:** cho thấy container nào thuộc pod hệ thống nào. Đây là cách để nối tầng container với tầng Kubernetes.
+- **`active active`:** kubelet và containerd đang chạy trên cả hai loại node.
+- **`ok`:** API server sẵn sàng nhận yêu cầu.
+- **`took = 5.9ms`:** thời gian etcd commit một đề xuất ghi. Con số thấp là dấu hiệu tốt.
+- **Worker không có 4 container control plane:** đúng như mô tả. Worker chỉ chạy workload và các agent (kube-proxy, calico-node, kubelet).
+
 ## Xác minh
 
 Kết quả mong đợi (trích từ lab):

@@ -97,6 +97,34 @@ Ghi chú khi tự làm lại:
 | `kubectl get nodes -o wide` | Xem trạng thái và IP của node | `-o wide`: thêm IP, OS, kernel, runtime |
 | `docker ps --filter "name=k8s-lab"` | Liệt kê container đang chạy có tên chứa `k8s-lab` | `--filter`: lọc theo điều kiện (`name=`, `status=`...) |
 
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ kind get clusters
+k8s-lab
+
+$ kind get nodes --name k8s-lab
+k8s-lab-control-plane
+k8s-lab-worker
+k8s-lab-worker2
+
+$ kubectl config current-context
+kind-k8s-lab
+
+$ docker ps --filter "name=k8s-lab"
+NAMES                   PORTS
+k8s-lab-control-plane   0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp, 0.0.0.0:30080->30080/tcp,
+                        127.0.0.1:55589->6443/tcp
+k8s-lab-worker          (không có port mapping)
+k8s-lab-worker2         (không có port mapping)
+```
+
+**Giải thích output:**
+- **`kind get clusters`** chỉ liệt kê tên cụm. Nếu có nhiều cụm kind, mỗi cụm sẽ có một dòng.
+- **Ba node** là ba container Docker. Chỉ control-plane có port mapping vì chỉ nó nhận traffic từ Windows.
+- **`127.0.0.1:55589->6443`:** cổng `6443` của API server được ánh xạ ra một cổng ngẫu nhiên `55589` trên localhost. Đây là lý do kubeconfig trỏ tới `https://127.0.0.1:55589`. Cổng này có thể đổi khi tạo lại cụm.
+- **Kết quả `kind-k8s-lab`:** `kubectl` đang dùng đúng context. Nếu thấy context khác, lệnh sẽ tác động sai cụm.
+
 ## Xác minh
 
 ```powershell

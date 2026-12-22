@@ -47,7 +47,7 @@ kubectl get ippools.crd.projectcalico.org default-ipv4-ippool -o yaml
 # 4. Xem IP pod demo và node đang chạy
 kubectl -n demo get pods -o wide
 
-# 5. Kiểm tra pod nói chuyện liên node (client-allowed ở node này gọi server ở node khác)
+# 5. Kiểm tra pod nói chuyện liên node: gọi pod web (worker2) -> pod web (worker) bằng IP pod (xem phần Kết quả thực tế)
 kubectl -n netpol-demo exec client-allowed -- wget -q -T 3 -O - http://server/ | Select-String "Welcome to nginx"
 ```
 
@@ -64,6 +64,36 @@ kubectl -n netpol-demo exec client-allowed -- wget -q -T 3 -O - http://server/ |
 | `kubectl -n netpol-demo exec client-allowed -- wget ...` | Chạy lệnh trong pod | `exec <pod> --`: dấu `--` ngăn kubectl hiểu nhầm cờ của lệnh bên trong |
 | `wget -q -T 3 -O - URL` | Tải nội dung URL | `-q`: không in log; `-T 3`: timeout 3 giây; `-O -`: ghi ra stdout |
 | `\| Select-String "..."` | Lọc dòng có chuỗi cần tìm (PowerShell) | Dòng đầu vào được giữ nếu khớp chuỗi |
+
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ kubectl get ippools.crd.projectcalico.org default-ipv4-ippool -o jsonpath=...
+cidr=192.168.0.0/16 blockSize=26 ipip=Always vxlan=Never natOutgoing=true
+
+$ kubectl get pods -n kube-system -l k8s-app=calico-node -o wide
+calico-node-2fmfr  1/1 Running  1 restart  172.19.0.3  k8s-lab-worker
+calico-node-5wjdq  1/1 Running  2 restarts 172.19.0.2  k8s-lab-worker2
+calico-node-t28px  1/1 Running  1 restart  172.19.0.4  k8s-lab-control-plane
+
+$ kubectl -n demo get pods -o wide   (IP pod theo node)
+web-...-7qfmb   192.168.126.145  k8s-lab-worker2
+web-...-dcjw4   192.168.217.178  k8s-lab-worker
+redis-0         192.168.217.172  k8s-lab-worker         (đổi thành .179 sau khi tạo lại, xem Bài 7)
+node-agent-9bj4d 192.168.107.205 k8s-lab-control-plane
+
+$ Test liên node: pod web (worker2) gọi pod web (worker) bằng IP pod
+<h1>Kubernetes Lab - Web</h1>
+```
+
+**Giải thích output:**
+- **`cidr=192.168.0.0/16`:** toàn bộ dải IP pod của cụm. Khớp với `podSubnet` ở Bài 1.
+- **`blockSize=26`:** mỗi node được cấp một khối /26 (64 địa chỉ). Trong output, các pod trên cùng một node có IP cùng tiền tố (ví dụ worker là `192.168.217.x`, worker2 là `192.168.126.x`). Đây là khối IP của từng node.
+- **`ipip=Always` và `vxlan=Never`:** traffic giữa các node được đóng gói IPIP. Calico không dùng VXLAN.
+- **`IP 172.19.0.x` của calico-node:** là IP của node (mạng Docker), không phải IP pod. calico-node dùng IP này để các node nói chuyện với nhau.
+- **`RESTARTS`:** calico-node đã restart 1–2 lần cùng lúc với các pod hệ thống khác (xem Bài 2). Pod vẫn `1/1 Running`.
+- **Test liên node thành công:** đây là bằng chứng traffic đi qua tunnel IPIP giữa `worker2` và `worker`.
+- **Lưu ý về bài tập:** trong lần chạy này, `client-allowed` và `server` đều nằm trên `k8s-lab-worker`, nên chúng không phải "khác node" như ghi chú cũ. Muốn test liên node thật, dùng cặp pod web như trên.
 
 ## Xác minh
 

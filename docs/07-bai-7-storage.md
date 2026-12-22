@@ -65,6 +65,36 @@ kubectl -n demo get pod redis-0 -o wide
 | `kubectl -n demo wait --for=condition=Ready pod/redis-0 --timeout 120s` | Chờ pod Ready | `--for=condition=Ready`; `--timeout` |
 | `kubectl -n demo get pod redis-0 -o wide` | Xem node đang chạy pod | `-o wide`: thêm cột NODE |
 
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ kubectl get sc
+standard (default)   rancher.io/local-path   Delete   WaitForFirstConsumer   false
+
+$ kubectl -n demo get pvc
+data-redis-0   Bound   pvc-f9786e5d-...   1Gi   RWO   standard
+
+$ kubectl get pv
+pvc-f9786e5d-...   1Gi   RWO   Delete   Bound   demo/data-redis-0   standard
+
+$ redis-cli GET lab:key                  →  hello-persistent
+$ kubectl -n demo delete pod redis-0     →  pod "redis-0" deleted
+$ kubectl -n demo wait ... pod/redis-0   →  condition met
+$ redis-cli GET lab:key                  →  hello-persistent      (dữ liệu còn nguyên)
+$ kubectl -n demo get pod redis-0 -o wide
+redis-0   1/1  Running  0  7s   192.168.217.179   k8s-lab-worker
+
+$ Luyện tập thêm: manual-pvc Bound; pvc-test ghi file rồi đọc → data-ok
+```
+
+**Giải thích output:**
+- **`(default)`:** StorageClass mặc định, PVC không khai báo `storageClassName` sẽ dùng class này.
+- **`RECLAIMPOLICY Delete`:** xóa PVC thì PV và dữ liệu cũng bị xóa. Đây là lý do không nên xóa PVC của Redis nếu cần giữ dữ liệu.
+- **`WaitForFirstConsumer`:** PV chỉ được tạo khi có pod dùng PVC. Nếu thấy PVC `Pending` trước khi có pod, đó là bình thường.
+- **`Bound` và `CLAIM demo/data-redis-0`:** cặp PVC-PV đã ghép đôi.
+- **IP pod đổi, dữ liệu không đổi:** trước khi xóa, `redis-0` có IP `192.168.217.172`; sau khi tạo lại có IP `.179`, nhưng vẫn cùng node `k8s-lab-worker` và cùng PV. Đây là điểm cốt lõi: **volume gắn với PVC, không gắn với IP pod**.
+- **`manual-pvc` chuyển sang `Bound`** sau khi `pvc-test` mount nó, đúng với `WaitForFirstConsumer`. Sau khi xóa pod và PVC, dữ liệu `data-ok` cũng biến mất.
+
 ## Xác minh
 
 Kết quả mong đợi:

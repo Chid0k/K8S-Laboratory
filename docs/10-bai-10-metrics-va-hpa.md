@@ -64,6 +64,40 @@ kubectl -n demo delete deployment loadgen
 
 **Ghi nhớ:** `TARGETS <unknown>` thường chỉ là chưa đủ dữ liệu, chờ 15–30 giây.
 
+## Kết quả thực tế (chạy ngày 22/12/2026)
+
+```text
+$ kubectl top nodes
+k8s-lab-control-plane   374m   2%    2410Mi  15%
+k8s-lab-worker          503m   3%    2185Mi  13%
+k8s-lab-worker2         173m   1%    1589Mi  10%
+
+$ kubectl -n demo top pods
+redis-0  6m 7Mi   web-...  1m 12Mi   web-...  1m 13Mi   node-agent-...  0m 3Mi
+
+$ .\scripts\07-test-hpa.ps1
+[hpa-up t=15s]   cpu: 3%/50%     replicas=2 ready=2
+[hpa-up t=30s]   cpu: 141%/50%   replicas=4 ready=2
+[hpa] removing load generator
+[hpa-down t=15s] cpu: 155%/50%   replicas=4 ready=4
+[hpa-down t=30s] cpu: 107%/50%   replicas=6 ready=5
+[hpa-down t=60s] cpu: 11%/50%    replicas=6 ready=6
+[hpa-down t=105s] cpu: 3%/50%    replicas=3 ready=3
+[hpa-down t=135s] cpu: 3%/50%    replicas=2 ready=2
+[hpa] PASS: scaled up to >=4 and scaled back to 2
+
+$ patch maxReplicas=4 → horizontalpodautoscaler.autoscaling/web patched   (MAXPODS 4)
+$ apply lại manifest  → MAXPODS 6
+```
+
+**Giải thích output:**
+- **`top nodes` dùng số liệu của metrics-server:** `CPU(%)` là phần trăm so với tổng CPU của node (16 core). Node đang rảnh.
+- **`top pods`:** pod `web` chỉ dùng khoảng 1m CPU lúc nghỉ, nên HPA ở mức `3%/50%`.
+- **`cpu: 141%/50%`:** 141% là phần trăm theo `requests.cpu: 30m`, không phải theo core. Vì vậy 141% nghĩa là pod đang dùng khoảng 42m, cao gấp đôi mức `requests` (Bài 6).
+- **Scale up 2 → 4 trong 30 giây:** đây là chính sách `thêm tối đa 2 pod/30s` trong `behavior`. HPA tính muốn 6 pod (`ceil(2 × 141/50) = 6`), nhưng chỉ được thêm 2 pod mỗi 30 giây.
+- **Scale down chậm hơn:** mất khoảng 2 phút để về 2 pod. Đó là do `stabilizationWindowSeconds: 60` và giới hạn giảm 50% mỗi 30 giây, nhằm tránh dao động.
+- **`patch` cần escape nháy:** lệnh gốc trong tài liệu lỗi trên PowerShell 5.1. Đã sửa ở phần Luyện tập.
+
 ## Xác minh
 
 Kết quả mong đợi (từ lần chạy thực tế của `07-test-hpa.ps1`):
@@ -87,7 +121,8 @@ Kết quả mong đợi (từ lần chạy thực tế của `07-test-hpa.ps1`):
 Đổi `maxReplicas` của HPA xuống 4, bật loadgen và xác nhận Deployment không vượt quá 4 pod; sau đó khôi phục cấu hình.
 
 ```powershell
-kubectl -n demo patch hpa web --type=merge -p '{"spec":{"maxReplicas":4}}'
+# PowerShell 5.1: phải escape nháy kép trong JSON, nếu không báo "invalid JSON patch"
+kubectl -n demo patch hpa web --type=merge -p '{\"spec\":{\"maxReplicas\":4}}'
 kubectl -n demo get hpa web
 kubectl apply -f .\manifests\18-hpa-web.yaml   # khôi phục maxReplicas=6
 ```
