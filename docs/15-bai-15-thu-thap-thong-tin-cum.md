@@ -215,20 +215,209 @@ kubectl auth can-i get secrets --as=system:serviceaccount:ctf-lab:diag-sa -n ctf
 kubectl auth can-i get secrets --as=system:serviceaccount:ctf-lab:diag-sa -n demo
 ```
 
-Output:
+Output thật:
 ```text
 Name:         diag-reader
 PolicyRule:
   Resources  Non-Resource URLs  Resource Names  Verbs
+  ---------  -----------------  --------------  -----
   secrets    []                 []              [get list]
-yes
-no
+
+yes     <- can-i get secrets trong ctf-lab
+no      <- can-i get secrets trong demo
 ```
 
 Giải thích: `diag-sa` đọc được Secret trong `ctf-lab` nhưng **không** trong `demo`. Đây là quyền tối thiểu đúng nghĩa, và chính quyền này tạo ra đường leo quyền ở Bài 18. Phát hiện kiểu này cần đọc quan hệ Role/RoleBinding, công cụ tự động không luôn tìm ra.
 
+## Công cụ thu thập thông tin
+
+Phần này phân loại công cụ theo cách dùng, rồi hướng dẫn từng nhóm. Mỗi công cụ được ghi rõ là **đã chạy trong lab** hay **chỉ hướng dẫn**.
+
+### Tổng quan: tự động hay thủ công
+
+| Tiêu chí | Tự động | Thủ công |
+|---|---|---|
+| Khi nào dùng | Lặp lại định kỳ, quét diện rộng, so sánh giữa các lần | Điều tra sâu, suy luận quan hệ quyền, xác minh một phát hiện |
+| Ưu điểm | Nhanh, lặp lại được, ít sót | Tìm được điều máy bỏ qua, như quan hệ SA và Secret |
+| Nhược điểm | Chỉ thấy điều đã được lập trình sẵn | Chậm, khó lặp lại nếu không ghi lại |
+| Ví dụ trong bài | `recon-collect.ps1`, kube-bench, kube-hunter | `kubectl auth can-i`, `curl` từng endpoint, đọc Role |
+
+Quy trình khuyến nghị: **tự động để có bức tranh tổng thể**, **thủ công để kiểm chứng và đào sâu**.
+
+### Bảng công cụ theo nhóm
+
+| Nhóm | Công cụ | Mục đích | Trạng thái trong lab |
+|---|---|---|---|
+| API client | `kubectl` | Truy vấn đối tượng, xác thực, kiểm tra quyền | Đã chạy |
+| API client | `curl` | Gọi endpoint HTTP/HTTPS, kiểm tra ẩn danh | Đã chạy |
+| Script tự viết | `scripts\recon-collect.ps1` | Thu thập 9 nhóm và ghi file | Đã chạy |
+| Xử lý JSON | `jq` (hoặc `ConvertFrom-Json` của PowerShell) | Lọc output JSON | PowerShell đã dùng; `jq` chưa cài |
+| Plugin kubectl | `kubectl-who-can`, `rakkess` | Liệt kê ai có quyền gì, ma trận quyền | Chỉ hướng dẫn |
+| Mạng | `nmap` | Dò cổng mở trên IP cụ thể | Chỉ hướng dẫn |
+| Cụm | `kube-hunter` | Dò điểm yếu từ góc nhìn tấn công, chế độ remote | Chỉ hướng dẫn |
+| Kubelet | `kubeletctl` | Kiểm tra kubelet, liệt kê pod | Chỉ hướng dẫn |
+| Cấu hình | `kubescape`, `trivy k8s` | Quét cấu hình theo framework | Chỉ hướng dẫn (xem Bài 16) |
+| Giao diện | `k9s`, Lens | Duyệt cụm bằng giao diện | Thủ công, chỉ hướng dẫn |
+
+### 1. Công cụ tự động: `recon-collect.ps1`
+
+Script này chỉ **đọc** từ API server. Không quét mạng, không đọc giá trị Secret.
+
+```powershell
+.\scripts\recon-collect.ps1
+```
+
+Output thật:
+```text
+[recon] 1-unauth-endpoints           -> 20261222-110609-1-unauth-endpoints.txt
+[recon] 2-identity                   -> 20261222-110609-2-identity.txt
+[recon] 3-nodes                      -> 20261222-110609-3-nodes.txt
+[recon] 4-namespaces-workloads       -> 20261222-110609-4-namespaces-workloads.txt
+[recon] 5-services                   -> 20261222-110609-5-services.txt
+[recon] 6-secret-names               -> 20261222-110609-6-secret-names.txt
+[recon] 7-serviceaccounts            -> 20261222-110609-7-serviceaccounts.txt
+[recon] 8-cluster-admin-bindings     -> 20261222-110609-8-cluster-admin-bindings.txt
+[recon] 9-roles-reading-secrets      -> 20261222-110609-9-roles-reading-secrets.txt
+[recon] Done. Output folder: D:\K8S-Lab\recon-reports
+```
+
+Đọc file `8-cluster-admin-bindings`:
+```text
+cluster-admin                            Group//system:masters
+kubeadm:cluster-admins                   Group//kubeadm:cluster-admins
+```
+Giải thích: hai binding gán `cluster-admin` cho nhóm `system:masters` và `kubeadm:cluster-admins`. Mọi thành viên của nhóm đó có toàn quyền. Trong cụm thật, số binding này nên ít nhất có thể.
+
+Đọc file `9-roles-reading-secrets`:
+```text
+ctf-lab      diag-reader  verbs=get,list
+(cluster)    admin        verbs=get,list,watch
+```
+Giải thích: đây là danh sách Role và ClusterRole có quyền đọc Secret. `diag-reader` là quyền có chủ đích của Bài 18. `admin` là ClusterRole mặc định, cấp cho người quản trị namespace.
+
+Đọc file `1-unauth-endpoints`: xem phần "Nhóm 1–2" ở trên.
+
+**Lưu ý:** thư mục `recon-reports\` chứa sơ đồ cụm. Không chia sẻ ra ngoài, và xóa khi không còn cần.
+
+### 2. Công cụ thủ công: `kubectl` và `curl`
+
+Các lệnh đã dùng ở phần thực hành đều thuộc nhóm này. Hai mẫu hữu ích thêm:
+
+```bash
+# Kiểm tra một ServiceAccount có quyền gì (không cần đăng nhập bằng SA đó)
+kubectl auth can-i --list --as=system:serviceaccount:ctf-lab:diag-sa -n ctf-lab
+```
+
+Giải thích: `--as` giả lập danh tính. Đây là cách điều tra quyền của một SA mà không cần lấy token của nó.
+
+```bash
+# Xem Role và RoleBinding trong một namespace để tìm quan hệ quyền
+kubectl -n ctf-lab get rolebinding,role -o wide
+kubectl -n ctf-lab describe rolebinding diag-reader
+```
+
+Output thật (đã chạy):
+```text
+Name:         diag-reader
+Labels:       <none>
+Annotations:  <none>
+Role:
+  Kind:  Role
+  Name:  diag-reader
+Subjects:
+  Kind            Name     Namespace
+  ----            ----     ---------
+  ServiceAccount  diag-sa  ctf-lab
+```
+
+Giải thích: `describe rolebinding` cho thấy ai được gán Role nào. Kết hợp với `describe role` (xem Bài 15, nhóm 9), bạn biết SA nào đọc được Secret.
+
+### 3. Xử lý JSON: `jq` và `ConvertFrom-Json`
+
+`jq` là công cụ lọc JSON. Chưa cài trong lab, cài bằng `winget install jqlang.jq` rồi mở terminal mới.
+
+```bash
+# Liệt kê pod không khai báo automountServiceAccountToken=false
+kubectl get pods -A -o json | jq -r '.items[] | select(.spec.automountServiceAccountToken != false) | "\(.metadata.namespace)/\(.metadata.name)"'
+```
+
+Giải thích:
+- `.items[]`: duyệt từng pod.
+- `select(... != false)`: chỉ giữ pod không tắt automount (mặc định là bật).
+- `"\(...)"`: định dạng chuỗi `namespace/tên`.
+
+Tương đương trong PowerShell, đã dùng trong `recon-collect.ps1`:
+```powershell
+kubectl get pods -A -o json | ConvertFrom-Json | ForEach-Object { $_.items } |
+    Where-Object { $_.spec.automountServiceAccountToken -ne $false } |
+    ForEach-Object { "$($_.metadata.namespace)/$($_.metadata.name)" }
+```
+
+### 4. Plugin kubectl: `kubectl-who-can`
+
+Cài bằng Krew (trình quản lý plugin của kubectl), hoặc tải binary từ trang release chính thức:
+
+```bash
+kubectl who-can get secrets -n ctf-lab
+```
+
+Kỳ vọng output: danh sách subject (User, Group, ServiceAccount) có quyền `get secrets` trong `ctf-lab`. Đây là cách trả lời câu hỏi "ai đọc được Secret" trực tiếp, nhanh hơn duyệt từng Role.
+
+*Chưa chạy trong lab này. Ghi lại output khi cài.*
+
+### 5. Dò mạng: `nmap`
+
+`nmap` xác định cổng nào đang mở trên một IP. Dùng để kiểm tra bề mặt mạng của node.
+
+```bash
+nmap -Pn -n -p 6443,10250,2379,30080 172.19.0.2 172.19.0.3 172.19.0.4
+```
+
+Giải thích:
+- `-Pn`: bỏ qua bước ping, coi host đang sống.
+- `-n`: không phân giải DNS, nhanh hơn.
+- `-p`: danh sách cổng cần kiểm tra.
+
+**Quy tắc:** chỉ quét các IP của lab, đúng danh sách node. Không quét dải mạng rộng hơn. Lần thử quét trong phiên này đã bị chặn bởi bộ phân loại an toàn, nên bài này **chưa có output** cho nmap. Khi chạy, dán output vào đây.
+
+### 6. Điểm yếu từ góc nhìn tấn công: `kube-hunter`
+
+kube-hunter có chế độ `--remote` để nhắm vào một IP cụ thể. Chạy qua Docker, cùng mạng `kind`:
+
+```bash
+docker run --rm --network kind aquasec/kube-hunter --remote 172.19.0.4 --report plain
+```
+
+Giải thích:
+- `--network kind`: gắn container vào mạng Docker của cụm để tới được node.
+- `--remote <IP>`: chỉ quét IP đã chọn.
+- `--report plain`: báo cáo dạng văn bản.
+
+*Chưa chạy trong lab này. Khi chạy, đọc output theo mức độ và đối chiếu từng phát hiện với Bài 15 (nhóm 11).*
+
+### 7. Kubelet: `kubeletctl`
+
+`kubeletctl` là công cụ tương tác với kubelet API (cổng 10250). Trước khi dùng, xem trợ giúp để biết cú pháp của phiên bản bạn cài:
+
+```bash
+kubeletctl --help
+kubeletctl pods --server 172.19.0.3
+```
+
+Giải thích: `pods` liệt kê pod qua kubelet. Nếu kubelet yêu cầu xác thực, lệnh sẽ báo `401`, khớp với kết quả thủ công ở phần trên.
+
+*Chưa chạy trong lab này.*
+
+### Quy trình gợi ý khi thu thập
+
+1. Chạy `recon-collect.ps1` để có bức tranh tổng thể (tự động, lặp lại được).
+2. Đọc các file báo cáo, đánh dấu những điểm bất thường: nhóm unauth không mong đợi, binding `cluster-admin` ngoài dự kiến, Secret không dùng.
+3. Với mỗi điểm đánh dấu, điều tra thủ công bằng `kubectl auth can-i --as`, `describe rolebinding`, `curl`.
+4. Ghi lại lệnh và output. Sau đó chuyển sang Bài 16 (kiểm tra tuân thủ) hoặc Bài 17 (đánh giá lỗ hổng).
+
 ## Luyện tập
 
+0. Chạy `.\scripts\recon-collect.ps1`, mở file `8-cluster-admin-bindings` và `9-roles-reading-secrets`, và giải thích từng dòng.
 1. Lập bảng 12 nhóm ở trên cho cụm của bạn. Với mỗi nhóm, ghi là bạn đã thu thập được chưa và kết quả thế nào.
 2. Tìm một Service có cổng mở không xác thực từ trong cụm. Ghi lại tên, cổng và lý do có thể chấp nhận hoặc cần bịt.
 3. Tìm SA nào trong `demo` có quyền `list secrets`. Gợi ý: duyệt RoleBinding và dùng `auth can-i --as`.

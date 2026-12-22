@@ -1,0 +1,8 @@
+﻿/version       200
+/healthz       200
+/livez         200
+/readyz        200
+/api           403
+/apis          403
+/openapi/v2    403
+

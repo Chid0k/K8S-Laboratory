@@ -1,0 +1,46 @@
+﻿NAME                 STATUS   AGE
+cert-manager         Active   18h
+compliance           Active   17h
+ctf-lab              Active   13m
+default              Active   18h
+demo                 Active   18h
+ingress-nginx        Active   18h
+kube-node-lease      Active   18h
+kube-public          Active   18h
+kube-system          Active   18h
+local-path-storage   Active   18h
+metallb-system       Active   18h
+monitoring           Active   18h
+netpol-demo          Active   18h
+quota-demo           Active   18h
+NAMESPACE            NAME                                                  READY   UP-TO-DATE   AVAILABLE   AGE
+cert-manager         deployment.apps/cert-manager                          1/1     1            1           18h
+cert-manager         deployment.apps/cert-manager-cainjector               1/1     1            1           18h
+cert-manager         deployment.apps/cert-manager-webhook                  1/1     1            1           18h
+ctf-lab              deployment.apps/diag                                  1/1     1            1           13m
+ctf-lab              deployment.apps/portal                                1/1     1            1           13m
+demo                 deployment.apps/web                                   2/2     2            2           18h
+ingress-nginx        deployment.apps/ingress-nginx-controller              1/1     1            1           18h
+kube-system          deployment.apps/calico-kube-controllers               1/1     1            1           18h
+kube-system          deployment.apps/coredns                               2/2     2            2           18h
+kube-system          deployment.apps/metrics-server                        1/1     1            1           18h
+local-path-storage   deployment.apps/local-path-provisioner                1/1     1            1           18h
+metallb-system       deployment.apps/metallb-controller                    1/1     1            1           18h
+metallb-system       deployment.apps/metallb-frr-k8s-statuscleaner         1/1     1            1           18h
+monitoring           deployment.apps/monitoring-grafana                    0/1     1            0           18h
+monitoring           deployment.apps/monitoring-kube-prometheus-operator   1/1     1            1           18h
+monitoring           deployment.apps/monitoring-kube-state-metrics         1/1     1            1           18h
+
+NAMESPACE    NAME                                                                    READY   AGE
+demo         statefulset.apps/redis                                                  1/1     18h
+monitoring   statefulset.apps/alertmanager-monitoring-kube-prometheus-alertmanager   1/1     18h
+monitoring   statefulset.apps/prometheus-monitoring-kube-prometheus-prometheus       1/1     18h
+
+NAMESPACE        NAME                                                 DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR            AGE
+demo             daemonset.apps/node-agent                            3         3         3       3            3           <none>                   18h
+kube-system      daemonset.apps/calico-node                           3         3         3       3            3           kubernetes.io/os=linux   18h
+kube-system      daemonset.apps/kube-proxy                            3         3         3       3            3           kubernetes.io/os=linux   18h
+metallb-system   daemonset.apps/metallb-frr-k8s                       3         3         3       3            3           kubernetes.io/os=linux   18h
+metallb-system   daemonset.apps/metallb-speaker                       3         3         3       3            3           kubernetes.io/os=linux   18h
+monitoring       daemonset.apps/monitoring-prometheus-node-exporter   3         3         3       3            3           kubernetes.io/os=linux   18h
+

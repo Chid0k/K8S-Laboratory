@@ -1,0 +1,5 @@
+﻿NAME                    VER       IP           RUNTIME
+k8s-lab-control-plane   v1.37.0   172.19.0.4   containerd://2.3.4
+k8s-lab-worker          v1.37.0   172.19.0.3   containerd://2.3.4
+k8s-lab-worker2         v1.37.0   172.19.0.2   containerd://2.3.4
+
